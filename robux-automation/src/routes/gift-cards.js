@@ -1,10 +1,17 @@
 // Buying a gift card, and redeeming one.
 
 const { codeLimiter, writeLimiter } = require('../middleware/anti-scraping');
-const { receiptUpload } = require('../controllers/receipt-controller');
 const { requireAuth } = require('./guards');
 
-module.exports = function registerGiftCardRoutes(app, { giftCardController, receiptController }) {
+module.exports = function registerGiftCardRoutes(app, { giftCardController, paymentController }) {
+  // Bonum hosted checkout for a gift card — the only way to pay for one.
+  app.post(
+    '/gift-cards/:id/bonum-invoice',
+    writeLimiter,
+    requireAuth,
+    paymentController.createBonumGiftCardInvoice.bind(paymentController)
+  );
+
   app.post('/create-gift-card', writeLimiter, requireAuth, giftCardController.create.bind(giftCardController));
   app.get('/gift-cards/mine', requireAuth, giftCardController.mine.bind(giftCardController));
 
@@ -12,12 +19,4 @@ module.exports = function registerGiftCardRoutes(app, { giftCardController, rece
   // brute-forced. It gets the code limiter's tighter window, not the write
   // one.
   app.post('/gift-cards/redeem', codeLimiter, requireAuth, giftCardController.redeem.bind(giftCardController));
-
-  app.post(
-    '/gift-cards/:id/receipt',
-    writeLimiter,
-    requireAuth,
-    receiptUpload,
-    receiptController.submitForGiftCard.bind(receiptController)
-  );
 };

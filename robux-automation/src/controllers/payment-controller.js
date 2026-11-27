@@ -1,30 +1,89 @@
-const qpay = require('../services/qpay');
+// Paying for orders and gift cards. Bonum's hosted checkout is the only way
+// to pay: QPay and bank transfer with an uploaded receipt were removed.
+//
+// The browser is only ever handed a link to go to. Whether a payment counts
+// is decided by Bonum's signed webhook — nothing the browser does or is
+// redirected back with can approve anything.
+const bonum = require('../services/bonum');
 const orders = require('../services/orders');
 const { applyConfirmedPayment } = require('../services/payments');
 const { attemptGroupDelivery } = require('../services/group-delivery');
 const { describeDeliveryFailure } = require('../services/delivery-errors');
 const { ORDER_STATUS } = require('../services/order-status');
 
+const NOT_AVAILABLE = 'Онлайн төлбөр одоогоор идэвхгүй байна. Түр хүлээгээд дахин оролдоно уу.';
+
+const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+})[c]);
+
 class PaymentController {
   constructor(dbHelpers) {
     this.dbHelpers = dbHelpers;
   }
 
-  // POST /orders/:id/qpay-invoice
+  // Deliver immediately for a buyer who is already group-eligible. Failure
+  // here is not a payment problem — the order is approved and queued, and the
+  // poller will pick it up.
+  async deliverIfApproved(result, providerLabel) {
+    if (!result.applied || result.entityType !== 'order') return;
+    try {
+      await attemptGroupDelivery(this.dbHelpers, result.entityId);
+    } catch (deliveryError) {
+      if (deliveryError.code !== 'WRONG_METHOD' && deliveryError.code !== 'GROUP_NOT_CONFIGURED') {
+        const failure = describeDeliveryFailure(deliveryError);
+        console.error(
+          `Immediate delivery after ${providerLabel} payment for order #${result.entityId} `
+          + `[${failure.action}]: ${failure.message}`
+        );
+      }
+    }
+  }
+
+  // GET /payments/methods — whether the storefront can take payment at all,
+  // and whether it is the test checkout. Booleans only.
+  getPaymentMethods(req, res) {
+    res.json({ success: true, bonum: bonum.isConfigured(), mock: bonum.isMock() });
+  }
+
+  // Where Bonum sends the browser after checkout. Derived from the request
+  // unless PUBLIC_BASE_URL pins it. The Orders tab is where the status lands
+  // once the webhook has approved the payment.
+  returnUrl(req) {
+    const base = (process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+    return `${base}/app#orders`;
+  }
+
+  async startBonumCheckout(res, { reference, amountMnt }, req) {
+    try {
+      const invoice = await bonum.createInvoice({
+        reference,
+        amountMnt,
+        returnUrl: this.returnUrl(req)
+      });
+      res.json({ success: true, followUpLink: invoice.followUpLink, invoiceId: invoice.invoiceId });
+    } catch (error) {
+      if (error.code === 'BONUM_NOT_CONFIGURED') {
+        return res.status(503).json({ success: false, error: NOT_AVAILABLE });
+      }
+      console.error('Create Bonum invoice error:', error.response?.data || error.message);
+      res.status(502).json({ success: false, error: 'Төлбөрийн хуудас нээж чадсангүй. Дахин оролдоно уу.' });
+    }
+  }
+
+  // POST /orders/:id/bonum-invoice
   //
-  // Creates the QR the buyer scans. Ownership is checked here for the usual
-  // reason — an order id is a small integer, and without this anyone logged
-  // in could mint an invoice against someone else's order.
-  async createOrderInvoice(req, res) {
+  // Ownership is checked because an order id is a small integer: without it
+  // anyone logged in could open checkout against someone else's order.
+  // PAYMENT_SUBMITTED stays excluded: an order already being paid (or whose
+  // older bank receipt is in review) must not be paid twice.
+  async createBonumOrderInvoice(req, res) {
     const orderId = Number(req.params.id);
     if (!Number.isInteger(orderId) || orderId < 1) {
       return res.status(400).json({ success: false, error: 'Захиалгын ID буруу байна.' });
     }
-    if (!qpay.isConfigured()) {
-      return res.status(503).json({
-        success: false,
-        error: 'Автомат төлбөр одоогоор идэвхгүй байна. Банкны шилжүүлгээр төлнө үү.'
-      });
+    if (!bonum.isConfigured()) {
+      return res.status(503).json({ success: false, error: NOT_AVAILABLE });
     }
 
     try {
@@ -42,101 +101,210 @@ class PaymentController {
         });
       }
 
-      // The callback host is derived from the request rather than configured,
-      // so the same code works in development and behind a real domain.
-      const callbackUrl = `${req.protocol}://${req.get('host')}/payments/qpay/callback`;
-
-      const invoice = await qpay.createInvoice({
+      await this.startBonumCheckout(res, {
         reference: order.payment_reference,
-        amountMnt: order.amount_mnt,
-        description: `rbxmn ${order.delivered_robux || order.price} Robux`,
-        callbackUrl
-      });
-
-      res.json({
-        success: true,
-        invoiceId: invoice.invoiceId,
-        qrText: invoice.qrText,
-        qrImage: invoice.qrImage,
-        urls: invoice.urls,
-        amountMnt: order.amount_mnt,
-        paymentReference: order.payment_reference
-      });
+        amountMnt: order.amount_mnt
+      }, req);
     } catch (error) {
-      if (error.code === 'QPAY_NOT_CONFIGURED') {
-        return res.status(503).json({ success: false, error: error.message });
-      }
-      console.error('Create QPay invoice error:', error.response?.data || error.message);
-      res.status(502).json({ success: false, error: 'Төлбөрийн нэхэмжлэл үүсгэж чадсангүй.' });
+      console.error('Bonum order invoice error:', error);
+      res.status(500).json({ success: false, error: 'Төлбөрийн хуудас нээж чадсангүй.' });
     }
   }
 
-  // GET|POST /payments/qpay/callback
-  //
-  // Unauthenticated by necessity — QPay calls it, not a logged-in browser.
-  // That is exactly why nothing in the request body is believed: the only
-  // thing taken from it is an opaque invoice id, which is then verified
-  // against QPay's own API before a single Robux moves.
-  //
-  // Always answers 200 once the request is well-formed. A gateway that gets a
-  // non-2xx retries, and retrying a callback we have already recorded is
-  // pointless — the idempotency claim would refuse it anyway.
-  async handleQpayCallback(req, res) {
-    const invoiceId = String(
-      req.query.qpay_payment_id
-      || req.query.payment_id
-      || req.query.object_id
-      || req.body?.object_id
-      || req.body?.payment_id
-      || ''
-    ).trim();
-
-    if (!invoiceId) {
-      return res.status(400).json({ success: false, error: 'Payment id required' });
+  // POST /gift-cards/:id/bonum-invoice
+  async createBonumGiftCardInvoice(req, res) {
+    const giftCardId = Number(req.params.id);
+    if (!Number.isInteger(giftCardId) || giftCardId < 1) {
+      return res.status(400).json({ success: false, error: 'Бэлгийн картын ID буруу байна.' });
+    }
+    if (!bonum.isConfigured()) {
+      return res.status(503).json({ success: false, error: NOT_AVAILABLE });
     }
 
     try {
-      const verified = await qpay.verifyPayment(invoiceId);
-      if (!verified?.paid) {
-        // QPay does not consider this paid. Nothing to do, and importantly
-        // nothing is credited on the strength of the callback alone.
-        console.warn(`QPay callback for ${invoiceId} did not verify as paid.`);
-        return res.json({ success: true, applied: false, reason: 'NOT_PAID' });
+      const card = await new Promise((resolve, reject) => {
+        this.dbHelpers.getGiftCardById(giftCardId, (error, row) => (error ? reject(error) : resolve(row)));
+      });
+      if (!card) {
+        return res.status(404).json({ success: false, error: 'Бэлгийн карт олдсонгүй.' });
+      }
+      if (card.purchaser_user_id !== req.session.userId) {
+        return res.status(403).json({ success: false, error: 'Энэ бэлгийн карт танийх биш байна.' });
+      }
+      if (card.status !== 'awaiting_payment') {
+        return res.status(409).json({ success: false, error: 'Энэ бэлгийн карт төлбөр хүлээх төлөвт биш байна.' });
       }
 
+      await this.startBonumCheckout(res, {
+        reference: card.payment_reference,
+        amountMnt: card.price_mnt
+      }, req);
+    } catch (error) {
+      console.error('Bonum gift card invoice error:', error);
+      res.status(500).json({ success: false, error: 'Төлбөрийн хуудас нээж чадсангүй.' });
+    }
+  }
+
+  /**
+   * Everything the webhook does, given its raw bytes and signature. Shared by
+   * the real webhook route and the test checkout's "pay" button, so the test
+   * exercises the exact path a real payment takes.
+   *
+   * @returns {{ status: number, body: object }}
+   */
+  async processBonumWebhook(rawBody, signature) {
+    if (!bonum.isConfigured()) {
+      return { status: 503, body: { success: false, error: 'Not configured' } };
+    }
+    if (!bonum.verifyChecksum(rawBody, signature)) {
+      console.warn('Bonum webhook rejected: checksum did not verify.');
+      return { status: 401, body: { success: false, error: 'Invalid checksum' } };
+    }
+
+    let payload;
+    try {
+      payload = JSON.parse(rawBody.toString('utf8'));
+    } catch {
+      return { status: 400, body: { success: false, error: 'Invalid JSON' } };
+    }
+
+    const verified = bonum.parseWebhook(payload);
+    if (!verified?.paid) {
+      // Failed, expired, or not a payment event. Acknowledge so Bonum stops
+      // sending it; there is nothing to credit.
+      return { status: 200, body: { success: true, applied: false, reason: 'NOT_PAID' } };
+    }
+
+    try {
       const result = await applyConfirmedPayment(this.dbHelpers, {
-        provider: 'qpay',
+        provider: bonum.isMock() ? 'bonum-mock' : 'bonum',
         providerPaymentId: verified.providerPaymentId,
-        // The reference comes from QPay's record of the invoice we created,
-        // not from the callback query string.
-        reference: verified.reference || req.query.reference,
+        reference: verified.reference,
         amountMnt: verified.amountMnt
       });
 
-      if (result.applied && result.entityType === 'order') {
-        // Deliver immediately for a buyer who is already group-eligible.
-        // Failure here is not a payment problem — the order is approved and
-        // queued, and the poller will pick it up.
-        try {
-          await attemptGroupDelivery(this.dbHelpers, result.entityId);
-        } catch (deliveryError) {
-          if (deliveryError.code !== 'WRONG_METHOD' && deliveryError.code !== 'GROUP_NOT_CONFIGURED') {
-            const failure = describeDeliveryFailure(deliveryError);
-            console.error(
-              `Immediate delivery after QPay payment for order #${result.entityId} `
-              + `[${failure.action}]: ${failure.message}`
-            );
-          }
-        }
-      }
+      await this.deliverIfApproved(result, 'Bonum');
 
-      res.json({ success: true, applied: result.applied, reason: result.reason });
+      return { status: 200, body: { success: true, applied: result.applied, reason: result.reason } };
     } catch (error) {
-      console.error('QPay callback error:', error.response?.data || error.message);
-      // 502 rather than 500: the failure is upstream, and QPay retrying a
-      // verification that timed out is genuinely useful.
-      res.status(502).json({ success: false, error: 'Payment verification failed' });
+      console.error('Bonum webhook error:', error);
+      // A database failure is worth a retry; the idempotency claim makes a
+      // retry of a half-processed payment safe.
+      return { status: 500, body: { success: false, error: 'Processing failed' } };
     }
+  }
+
+  // POST /payments/bonum/webhook
+  //
+  // Unauthenticated by necessity — Bonum's server calls it. What protects the
+  // money is the x-checksum-v2 HMAC: nothing in the body is read until it
+  // verifies against the raw bytes Bonum sent.
+  async handleBonumWebhook(req, res) {
+    const rawBody = req.rawBody || (Buffer.isBuffer(req.body) ? req.body : null);
+    const signature = req.get(bonum.CHECKSUM_HEADER);
+    const { status, body } = await this.processBonumWebhook(rawBody, signature);
+    res.status(status).json(body);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Test checkout (BONUM_MOCK=1 only)
+  // ---------------------------------------------------------------------------
+
+  // On a deployed site anyone could press "pay" on the test checkout and get
+  // Robux for nothing, so there it only works for a signed-in admin. Locally
+  // (NODE_ENV not production) anyone can, which is the point of testing.
+  mockPayAllowed(req) {
+    if (process.env.NODE_ENV !== 'production') return true;
+    return Boolean(req.session && req.session.adminId);
+  }
+
+  renderMockPage(res, { title, body, status = 200 }) {
+    const nonce = (res.locals && res.locals.cspNonce) || '';
+    res.status(status).type('html').send(`<!doctype html>
+<html lang="mn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>${escapeHtml(title)}</title>
+  <style nonce="${nonce}">
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #202120; color: #fff; }
+    main { width: min(26rem, calc(100% - 2rem)); padding: 1.5rem; border: 1px solid #3a3c3a; border-radius: 1.5rem; background: #232423; box-sizing: border-box; }
+    .tag { display: inline-block; padding: .25rem .6rem; border-radius: 999px; background: #6b4b10; color: #ffd27a; font-size: .75rem; font-weight: 700; letter-spacing: .04em; }
+    h1 { font-size: 1.3rem; margin: .8rem 0 .4rem; }
+    p { color: #b9bcb9; line-height: 1.55; margin: 0 0 1rem; }
+    dl { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; margin: 0 0 1.25rem; }
+    dt { color: #8f938f; } dd { margin: 0; font-weight: 600; text-align: right; }
+    .btn { display: block; box-sizing: border-box; width: 100%; min-height: 50px; border: 0; border-radius: 999px; padding: .85rem 1rem; font: inherit; font-weight: 700; text-align: center; text-decoration: none; cursor: pointer; background: #3faa4d; color: #06210b; }
+    .btn.ghost { margin-top: .6rem; background: none; border: 1px solid #4a4c4a; color: #fff; }
+  </style>
+</head>
+<body><main>${body}</main></body>
+</html>`);
+  }
+
+  // GET /payments/bonum/mock-checkout?tx=…&amount=…&sig=…
+  mockCheckoutPage(req, res) {
+    if (!bonum.isMock()) return res.status(404).type('text').send('Not found');
+
+    const tx = String(req.query.tx || '');
+    const amount = String(req.query.amount || '');
+    const sig = String(req.query.sig || '');
+    if (!bonum.verifyMockInvoice(tx, amount, sig)) {
+      return this.renderMockPage(res, {
+        title: 'Буруу нэхэмжлэл',
+        status: 400,
+        body: '<span class="tag">ТУРШИЛТ</span><h1>Буруу нэхэмжлэл</h1><p>Энэ төлбөрийн холбоос хүчингүй байна.</p><a class="btn ghost" href="/app#orders">Буцах</a>'
+      });
+    }
+
+    const reference = bonum.referenceFromTransactionId(tx) || tx;
+    const allowed = this.mockPayAllowed(req);
+    const action = allowed
+      ? `<form method="post" action="/payments/bonum/mock-checkout/pay">
+          <input type="hidden" name="tx" value="${escapeHtml(tx)}">
+          <input type="hidden" name="amount" value="${escapeHtml(amount)}">
+          <input type="hidden" name="sig" value="${escapeHtml(sig)}">
+          <button class="btn" type="submit">Төлсөн гэж үзэх</button>
+        </form>`
+      : '<p>Туршилтын төлбөрийг зөвхөн админ хийнэ. Энэ хөтчөөр /admin-login.html-д нэвтэрнэ үү.</p>';
+
+    this.renderMockPage(res, {
+      title: 'Туршилтын төлбөр',
+      body: `<span class="tag">ТУРШИЛТ · ЖИНХЭНЭ МӨНГӨ ОРОХГҮЙ</span>
+        <h1>Bonum төлбөрийн симуляц</h1>
+        <p>Bonum-ын жинхэнэ төлбөрийн хуудасны оронд. «Төлсөн» дарвал Bonum-ын илгээх баталгааг яг адилаар үүсгэж, захиалгыг баталгаажуулна.</p>
+        <dl><dt>Код</dt><dd>${escapeHtml(reference)}</dd><dt>Дүн</dt><dd>${escapeHtml(Number(amount).toLocaleString('en-US'))}₮</dd></dl>
+        ${action}
+        <a class="btn ghost" href="/app#orders">Цуцлах</a>`
+    });
+  }
+
+  // POST /payments/bonum/mock-checkout/pay
+  async mockCheckoutPay(req, res) {
+    if (!bonum.isMock()) return res.status(404).type('text').send('Not found');
+    if (!this.mockPayAllowed(req)) {
+      return this.renderMockPage(res, {
+        title: 'Зөвшөөрөлгүй',
+        status: 403,
+        body: '<span class="tag">ТУРШИЛТ</span><h1>Зөвшөөрөлгүй</h1><p>Туршилтын төлбөрийг зөвхөн нэвтэрсэн админ хийнэ.</p><a class="btn ghost" href="/app#orders">Буцах</a>'
+      });
+    }
+
+    const tx = String(req.body?.tx || '');
+    const amount = String(req.body?.amount || '');
+    if (!bonum.verifyMockInvoice(tx, amount, String(req.body?.sig || ''))) {
+      return res.status(400).type('text').send('Invalid invoice');
+    }
+
+    const { raw, signature } = bonum.buildMockPaidWebhook({ transactionId: tx, amountMnt: amount });
+    const { body } = await this.processBonumWebhook(raw, signature);
+    if (!body.applied) {
+      console.warn(`Mock Bonum payment for ${tx} not applied: ${body.reason || body.error}`);
+    }
+    // Like real Bonum: back to the Orders tab, where the status now shows.
+    res.redirect(303, '/app#orders');
   }
 
   // GET /admin/payments — what the gateway has sent, applied or not.

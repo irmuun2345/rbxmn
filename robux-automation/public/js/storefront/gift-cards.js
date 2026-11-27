@@ -15,8 +15,11 @@ import { request, jsonBody } from '../common/api.js';
 import { formatMnt } from '../common/format.js';
 import { state } from './state.js';
 import { loadProfile } from './profile.js';
-import { renderBankAccounts } from './bank-accounts.js';
 import { selectTab } from './tabs.js';
+import { setOnlinePayVisible, initOnlinePayButton } from './online-pay.js';
+
+// The card the payment panel is currently showing, for the online-pay button.
+let currentGiftCardId = null;
 
 // Mirrors MIN_GIFT_ROBUX/MAX_GIFT_ROBUX in giftcard-controller.js. Kept here
 // so the input can say no before a round trip does; the server's copy is the
@@ -67,43 +70,42 @@ export function resetGiftPanel() {
   $('giftcard-create-form').hidden = false;
   $('giftcard-payment-panel').hidden = true;
   $('giftcard-create-result').hidden = true;
+  currentGiftCardId = null;
 }
 
-function showGiftPayment({ banks, paymentReference, amountMnt }) {
+function showGiftPayment({ giftCardId, paymentReference, amountMnt }) {
   $('giftcard-create-form').hidden = true;
-  renderBankAccounts($('giftcard-bank-list'), banks, 'giftcard-bank');
+  currentGiftCardId = giftCardId || null;
+  // Every caller of this is showing a card that still awaits payment.
+  setOnlinePayVisible('giftcard-', Boolean(currentGiftCardId));
   $('giftcard-payment-reference').textContent = paymentReference;
   $('giftcard-payment-amount').textContent = formatMnt(amountMnt);
   $('giftcard-payment-panel').hidden = false;
 }
 
 /**
- * Reopens the transfer details for a gift card left unpaid, from its row in
- * the history. The bank list is refetched rather than remembered, for the
- * same reason resumeOrder refetches it: an admin may have retired the account
- * the card was originally quoted against, and paying into a dead account is
- * the one mistake this flow cannot undo.
+ * Reopens the payment panel for a gift card left unpaid, from its row in the
+ * history.
  *
  * @param {object} card a gift card as /gift-cards/mine returns it
  */
-export async function resumeGiftCard(card) {
+export function resumeGiftCard(card) {
   selectTab('gift');
-  try {
-    const { accounts } = await request('/bank-account');
-    showGiftPayment({
-      banks: accounts,
-      paymentReference: card.paymentReference,
-      amountMnt: card.amountMnt
-    });
-    $('giftcard-payment-panel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  } catch (error) {
-    showResult($('giftcard-create-result'), error.message, true);
-  }
+  showGiftPayment({
+    giftCardId: card.id,
+    paymentReference: card.paymentReference,
+    amountMnt: card.amountMnt
+  });
+  $('giftcard-payment-panel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 export function initGiftCards() {
   const amountInput = $('giftcard-robux-input');
   amountInput.addEventListener('input', refreshGiftQuote);
+
+  initOnlinePayButton('giftcard-', () => (
+    currentGiftCardId ? `/gift-cards/${currentGiftCardId}/bonum-invoice` : null
+  ));
 
   // Leaves the card that was just bought in the history and gives the form
   // back — without it, buying a second card meant reloading the page.
@@ -135,7 +137,7 @@ export function initGiftCards() {
       showGiftPayment(data);
       amountInput.value = '';
       refreshGiftQuote();
-      showResult($('giftcard-create-result'), 'Бэлгийн картын захиалга үүслээ. Төлбөрөө шилжүүлнэ үү.');
+      showResult($('giftcard-create-result'), 'Бэлгийн картын захиалга үүслээ. «Төлөх» дарж төлнө үү.');
       notifyChanged();
     } catch (error) {
       showResult($('giftcard-create-result'), error.message, true);

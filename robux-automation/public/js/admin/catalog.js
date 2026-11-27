@@ -241,8 +241,53 @@ function initPackages() {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Robux Send limits
+// ---------------------------------------------------------------------------
+
+const ROBUX_SEND_FIELDS = {
+  maxPerOrder: 'rs-max-per-order',
+  buyerMonthlyCap: 'rs-buyer-monthly',
+  botDailyCap: 'rs-bot-daily',
+  botMonthlyCap: 'rs-bot-monthly'
+};
+
+function renderRobuxSendLimits(data) {
+  Object.entries(ROBUX_SEND_FIELDS).forEach(([name, id]) => {
+    $(id).value = data.limits[name];
+  });
+  if (data.botRemainingToday !== undefined) {
+    $('robux-send-usage').textContent =
+      `Bot-д үлдсэн: өнөөдөр ${formatNumber(data.botRemainingToday)} · 30 хоногт ${formatNumber(data.botRemainingMonth)} Robux`;
+  }
+}
+
+export async function loadRobuxSendLimits() {
+  try {
+    renderRobuxSendLimits(await request('/admin/robux-send-limits', undefined, 'Robux Send хязгаарыг авч чадсангүй.'));
+  } catch (error) {
+    showResult($('robux-send-limits-result'), error.message, true);
+  }
+}
+
+function initRobuxSendLimits() {
+  $('save-robux-send-limits').addEventListener('click', async () => {
+    const body = Object.fromEntries(
+      Object.entries(ROBUX_SEND_FIELDS).map(([name, id]) => [name, Number($(id).value)])
+    );
+    try {
+      await request('/admin/robux-send-limits', jsonBody('PUT', body), 'Хадгалж чадсангүй.');
+      showResult($('robux-send-limits-result'), 'Хадгалагдлаа.');
+      loadRobuxSendLimits();
+    } catch (error) {
+      showResult($('robux-send-limits-result'), error.message, true);
+    }
+  });
+}
+
 export function initCatalog() {
   initLevels();
   initEvents();
   initPackages();
+  initRobuxSendLimits();
 }

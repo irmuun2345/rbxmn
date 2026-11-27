@@ -143,6 +143,65 @@ module.exports = (db) => ({
     );
   },
 
+  // Robux Send: the seller bot sends Robux straight to the buyer, who must be
+  // its friend on Roblox. Same columns as a manual order; only the method
+  // differs. See services/robux-send.js.
+  createRobuxSendOrder: (userId, desiredRobux, amountMnt, ratePer100Mnt, paymentReference, deliveredRobux, bonusPercent, callback) => {
+    const sql = `INSERT INTO game_passes
+      (user_id, name, description, price, listed_price, amount_mnt, rate_per_100_mnt,
+       payment_reference, delivered_robux, bonus_percent, delivery_method, status)
+      VALUES (?, 'Robux Send', 'Robux sent by the seller bot to a friend', ?, ?, ?, ?, ?, ?, ?, 'robux_send', '${ORDER_STATUS.AWAITING_PAYMENT}')`;
+    db.run(
+      sql,
+      [userId, desiredRobux, deliveredRobux, amountMnt, ratePer100Mnt, paymentReference, deliveredRobux, bonusPercent],
+      function(err) {
+        callback(err, err ? null : {
+          id: this.lastID,
+          userId,
+          price: desiredRobux,
+          amountMnt,
+          ratePer100Mnt,
+          paymentReference,
+          deliveredRobux,
+          bonusPercent,
+          deliveryMethod: 'robux_send',
+          status: ORDER_STATUS.AWAITING_PAYMENT
+        });
+      }
+    );
+  },
+
+  // Has this buyer ever had an order delivered? Шуурхай (group payout) is
+  // only offered to returning buyers.
+  hasCompletedOrder: (userId, callback) => {
+    db.get(
+      `SELECT 1 AS found FROM game_passes WHERE user_id = ? AND status = ? LIMIT 1`,
+      [userId, ORDER_STATUS.COMPLETED],
+      (err, row) => callback(err, Boolean(row))
+    );
+  },
+
+  // Robux committed to Robux Send since `sinceIso`, for one buyer or (with a
+  // null userId) for the bot as a whole. Counted from order creation, so the
+  // budget is reserved before payment and can never be oversold. An unpaid
+  // order only holds its reservation for a day; after that it is abandoned.
+  sumRobuxSendSince: (userId, sinceIso, callback) => {
+    const unpaid = [ORDER_STATUS.REQUESTED, ORDER_STATUS.AWAITING_PAYMENT, ORDER_STATUS.PAYMENT_REJECTED];
+    const dead = [ORDER_STATUS.FAILED, ORDER_STATUS.LEGACY];
+    const params = [sinceIso, ...dead, ...unpaid];
+    let sql = `SELECT COALESCE(SUM(COALESCE(delivered_robux, price, 0)), 0) AS total
+      FROM game_passes
+      WHERE delivery_method = 'robux_send'
+        AND created_at >= ?
+        AND status NOT IN (${placeholders(dead)})
+        AND (status NOT IN (${placeholders(unpaid)}) OR created_at >= NOW() - INTERVAL '1 day')`;
+    if (userId !== null && userId !== undefined) {
+      sql += ' AND user_id = ?';
+      params.push(userId);
+    }
+    db.get(sql, params, (err, row) => callback(err, err ? 0 : Number(row?.total || 0)));
+  },
+
   createGroupOrder: (userId, desiredRobux, amountMnt, ratePer100Mnt, paymentReference, deliveredRobux, bonusPercent, callback) => {
     const sql = `INSERT INTO game_passes
       (user_id, name, description, price, listed_price, amount_mnt, rate_per_100_mnt,

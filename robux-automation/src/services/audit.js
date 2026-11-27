@@ -16,6 +16,8 @@ const ACTIONS = {
   ADMIN_LOGOUT: 'admin.logout',
   ADMIN_PASSWORD_CHANGED: 'admin.password_changed',
   ADMIN_REGISTERED: 'admin.registered',
+  ADMIN_CREATED: 'admin.created',
+  ADMIN_DELETED: 'admin.deleted',
 
   ORDER_UNDER_REVIEW: 'order.under_review',
   ORDER_PAYMENT_APPROVED: 'order.payment_approved',

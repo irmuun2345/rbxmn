@@ -73,12 +73,12 @@ function fromOrder(row) {
 }
 
 function fromGiftCard(card) {
-  // A rejected receipt does not move a gift card out of awaiting_payment — it
+  // A rejected payment does not move a gift card out of awaiting_payment — it
   // only writes a reason onto it. Without surfacing that, a buyer sees a card
   // stuck on "waiting for payment" days after they paid, and no explanation.
   const rejected = Boolean(card.rejectionReason);
   const view = rejected
-    ? { label: 'Баримт татгалзсан', badge: 'badge-danger', tone: 'danger', actionable: true }
+    ? { label: 'Төлбөр татгалзсан', badge: 'badge-danger', tone: 'danger', actionable: true }
     : giftStatusView(card.status);
 
   return {

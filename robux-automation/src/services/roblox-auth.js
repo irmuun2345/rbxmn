@@ -125,7 +125,40 @@ class RobloxAuth {
       picture: profile.picture || null,
       accessToken: tokenResponse.data.access_token,
       accessTokenExpiresAt: Date.now() + expiresIn * 1000,
+      // The access token lives 15 minutes; this one lives for months and buys
+      // a new access token without sending the buyer back to Roblox. Without
+      // it every game-pass check failed a quarter of an hour after login.
+      refreshToken: tokenResponse.data.refresh_token || null,
       authorizedUniverseIds
+    };
+  }
+
+  /**
+   * Trades a refresh token for a new access token. Roblox rotates refresh
+   * tokens, so the one returned here replaces the one passed in — the old one
+   * stops working.
+   */
+  static async refreshAccessToken(refreshToken) {
+    // A refresh needs no redirect URI; any value satisfies the config check.
+    const config = this.getOAuthConfig('urn:refresh');
+    const response = await axios.post(TOKEN_URL, new URLSearchParams({
+      client_id: config.clientId,
+      client_secret: config.clientSecret,
+      grant_type: 'refresh_token',
+      refresh_token: refreshToken
+    }).toString(), {
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      timeout: 15000
+    });
+
+    if (!response.data?.access_token) {
+      throw new Error('Roblox access token шинэчилж чадсангүй.');
+    }
+    const expiresIn = Number(response.data.expires_in || 900);
+    return {
+      accessToken: response.data.access_token,
+      accessTokenExpiresAt: Date.now() + expiresIn * 1000,
+      refreshToken: response.data.refresh_token || refreshToken
     };
   }
 
@@ -236,6 +269,25 @@ class RobloxAuth {
       }
     }
     throw lastError;
+  }
+
+  // The experience's age rating as roblox.com shows it on the game page
+  // ("Maturity: …", 13+, 17+ …). Public, no credential. Used because the Open
+  // Cloud universe resource can come back without a usable `ageRating` even
+  // for a rated game — which showed buyers "not rated" for a game that was.
+  //
+  // Returns the minimum age as a number, or null when Roblox has no rating
+  // for the experience (questionnaire not submitted).
+  static async getAgeRecommendation(universeId) {
+    const response = await axios.post(
+      'https://apis.roblox.com/experience-guidelines-api/experience-guidelines/get-age-recommendation',
+      { universeId: String(universeId) },
+      { headers: { 'Content-Type': 'application/json' }, timeout: 15000 }
+    );
+    const recommendation = response.data?.ageRecommendationDetails?.summary?.ageRecommendation;
+    if (!recommendation || !recommendation.contentMaturity) return null;
+    const age = Number(recommendation.minimumAge);
+    return Number.isFinite(age) ? age : null;
   }
 
   // EXPERIMENT: asks Roblox to make the buyer's experience Public through

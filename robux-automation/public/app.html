@@ -139,14 +139,50 @@
           <article class="panel">
             <div class="panel-head">
               <h2 class="h3">Захиалга</h2>
+              <!-- Messenger is the help desk: anyone stuck can ask. -->
+              <a class="btn btn-ghost btn-sm support-link" href="#" target="_blank" rel="noopener noreferrer" hidden>Тусламж</a>
             </div>
 
             <div id="create-form">
-              <!-- How the Robux actually arrive is the server's business, not
-                   the buyer's. It picks the delivery route, and nothing about
-                   that choice is rendered — no route name, no membership
-                   clock, no join step. The only thing left here is the one
-                   question the buyer alone can answer. -->
+              <!-- The three delivery methods. Which are shown and which are
+                   locked comes from /order/eligibility — see fulfilment.js. -->
+              <div class="field">
+                <label id="method-picker-label">Хүлээн авах арга</label>
+                <div class="method-picker" id="method-picker" role="radiogroup" aria-labelledby="method-picker-label">
+                  <button type="button" class="method-card" role="radio" aria-checked="false" data-method="robux_send" hidden>
+                    <strong>Robux Send</strong>
+                    <small>Яаралтай · Bot-оос шууд илгээнэ</small>
+                  </button>
+                  <button type="button" class="method-card" role="radio" aria-checked="false" data-method="group" hidden>
+                    <strong>Шуурхай цэнэглэлт</strong>
+                    <small data-method-note>Группээр шууд орно</small>
+                  </button>
+                  <button type="button" class="method-card" role="radio" aria-checked="false" data-method="gamepass" hidden>
+                    <strong>Хүлээлттэй цэнэглэлт</strong>
+                    <small>Gamepass · 5–7 хоногийн дараа орно</small>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Шуурхай: only for returning buyers, locked until the group
+                   membership clock matures. -->
+              <div class="calc-card field-spaced" id="method-group-fields" hidden>
+                <p class="hint" id="group-status-text"></p>
+                <a class="btn btn-ghost btn-sm full field-spaced" id="group-join-link" href="#"
+                   target="_blank" rel="noopener noreferrer" hidden>Группд нэгдэх</a>
+              </div>
+
+              <!-- Robux Send: friend the bot, then the bot sends. -->
+              <div class="calc-card field-spaced" id="method-robux-send-fields" hidden>
+                <p class="hint">1. Манай bot аккаунтыг Roblox дээр найзаар нэмнэ. 2. «Шалгах» дарна. 3. Төлбөр баталгаажмагц Robux шууд ирнэ.</p>
+                <p class="hint" id="robux-send-limit-text"></p>
+                <div class="setup-actions">
+                  <a class="btn btn-ghost btn-sm" id="robux-send-bot-link" href="#" target="_blank" rel="noopener noreferrer">Bot-ыг найзаар нэмэх</a>
+                  <button class="btn btn-primary btn-sm" type="button" id="robux-send-check">Шалгах</button>
+                </div>
+                <p class="notice" id="robux-send-result" role="status" hidden></p>
+              </div>
+
               <div id="method-gamepass-fields" hidden>
                 <div class="field" id="gamepass-universe-field" hidden>
                   <label for="gamepass-universe">Аль тоглоом дээрээ хүлээн авах вэ?</label>
@@ -159,8 +195,8 @@
                      list only shows the buyer where they stand. -->
                 <div class="gamepass-setup" id="gamepass-setup" hidden>
                   <h3 class="h3">Тоглоомоо бэлдэх</h3>
-                  <p class="muted">Robux хүлээн авахын тулд таны тоглоом <strong>Public</strong> байх ёстой.<span id="gamepass-setup-age" hidden></span></p>
-                  <p class="muted">Creator Dashboard дээр тоглоомоо сонгоод <em>Manage Audience</em> → <em>Public</em> сонгоно. Дараа нь «Шалгах» дарна.</p>
+                  <p class="muted">Robux хүлээн авахын тулд таны тоглоом <strong>Public</strong> бөгөөд насны үнэлгээ <strong id="gamepass-setup-age">16+</strong> байх ёстой.</p>
+                  <p class="muted">Creator Dashboard дээр тоглоомоо сонгоод <em>Manage Audience</em> → <em>Public</em> сонгоно. Энд буцаж ирэхэд автоматаар шалгана.</p>
                   <ol class="setup-steps">
                     <li id="setup-step-public" data-done="false">
                       <span class="setup-mark" aria-hidden="true"></span>
@@ -172,12 +208,20 @@
                         <button class="btn btn-ghost btn-sm" type="button" id="gamepass-make-public" hidden>Public болгох</button>
                       </div>
                     </li>
+                    <li id="setup-step-age" data-done="false">
+                      <span class="setup-mark" aria-hidden="true"></span>
+                      <div>
+                        <strong>Насны үнэлгээ <span data-required-age>16+</span></strong>
+                        <p class="setup-status" data-status></p>
+                      </div>
+                    </li>
                   </ol>
                   <div class="setup-actions">
                     <a class="btn btn-ghost btn-sm" id="gamepass-setup-link" href="https://create.roblox.com/dashboard/creations" target="_blank" rel="noopener noreferrer">Creator Dashboard нээх</a>
                     <button class="btn btn-primary btn-sm" type="button" id="gamepass-setup-check">Шалгах</button>
                   </div>
                   <p class="notice" id="gamepass-setup-result" role="status" hidden></p>
+                  <p class="hint field-spaced">Тохируулахад асуудал гарвал <a class="support-link" href="#" target="_blank" rel="noopener noreferrer">манай Facebook-ээр холбогдоорой</a>.</p>
                 </div>
               </div>
 
@@ -208,16 +252,31 @@
               </div>
 
               <div class="payment-panel-head">
-                <h3 class="h3">Дансаар шилжүүлнэ үү</h3>
+                <h3 class="h3">Төлбөрөө төлнө үү</h3>
                 <span class="badge badge-pending" id="payment-status"><i class="dot"></i>Төлбөр хүлээж байна</span>
               </div>
 
-              <div class="payment-method-row" role="group" aria-label="Төлбөрийн хэлбэр">
-                <span class="payment-method is-selected">Дансаар шилжүүлэх</span>
-                <span class="payment-method is-disabled" title="Тун удахгүй нэмэгдэнэ">QPay <span class="badge">Тун удахгүй</span></span>
+              <p class="bonus-note" id="bonus-note" hidden></p>
+
+              <div class="line-item line-item-total">
+                <span>Төлөх дүн</span>
+                <strong class="tabular" id="payment-amount">—</strong>
+              </div>
+              <div class="line-item">
+                <span>Захиалгын код</span>
+                <strong class="tabular" id="payment-reference">—</strong>
               </div>
 
-              <p class="bonus-note" id="bonus-note" hidden></p>
+              <!-- Bonum hosted checkout (QPay, bank apps, card) — the only way
+                   to pay. Confirmed by Bonum's webhook; nothing to upload.
+                   Shown by order.js while the order still awaits payment; the
+                   unavailable note replaces it if Bonum is not switched on. -->
+              <div class="calc-card field-spaced online-pay" id="online-pay" hidden>
+                <p class="hint">QPay, банкны апп эсвэл картаар төлнө. Төлбөр автоматаар баталгаажна.</p>
+                <button type="button" class="btn btn-primary btn-lg full field-spaced" id="online-pay-btn">Төлөх</button>
+                <p id="online-pay-result" class="notice" role="status" aria-live="polite" hidden></p>
+              </div>
+              <p class="notice field-spaced" id="online-pay-unavailable" role="status" hidden>Онлайн төлбөр түр ажиллахгүй байна. Түр хүлээгээд дахин оролдоно уу.</p>
 
               <!-- Manual orders only: the buyer sends their code to our
                    Messenger page and an admin delivers from the chat. Filled
@@ -228,43 +287,21 @@
                    target="_blank" rel="noopener noreferrer">Messenger-ээр код илгээх</a>
               </div>
 
-              <!-- Rendered from the server's list — see bank-accounts.js. Any
-                   one of these accounts is fine; the buyer picks the one at
-                   their own bank so the transfer clears immediately. -->
-              <p class="hint">Өөрийн банкны данс руу шилжүүлбэл шууд очно.</p>
-              <div class="bank-list" id="bank-list"></div>
-
-              <div class="calc-card field-spaced">
-                <label>Гүйлгээний утга (заавал бичнэ)</label>
-                <span class="calc-total tabular full" id="payment-reference">—</span>
-                <button type="button" class="btn btn-ghost btn-sm full field-spaced" data-copy-target="payment-reference">Хуулах</button>
-              </div>
-
-              <div class="line-item line-item-total">
-                <span>Шилжүүлэх дүн</span>
-                <strong class="tabular" id="payment-amount">—</strong>
-              </div>
-
-              <!-- Proof of transfer. Hidden once the receipt is in review and
-                   shown again if an admin rejects it, so a buyer can correct a
-                   bad upload against the same order. -->
-              <div class="calc-card field-spaced" id="receipt-upload">
-                <p class="hint">Баримт: JPG, PNG, WEBP, PDF · 5MB хүртэл.</p>
-                <div class="file-field field-spaced">
-                  <input type="file" id="receipt-file" class="file-input"
-                         accept="image/jpeg,image/png,image/webp,application/pdf">
-                  <label class="file-button" for="receipt-file">Шилжүүлгийн баримт сонгох</label>
-                  <span class="file-name" id="receipt-file-name">Файл сонгоогүй байна</span>
-                </div>
-                <button type="button" class="btn btn-primary full field-spaced" id="receipt-submit">Баримт илгээх</button>
-                <p id="receipt-result" class="notice" role="status" aria-live="polite" hidden></p>
-              </div>
-
               <p id="payment-result" class="notice" role="status" aria-live="polite" hidden></p>
+
+              <!-- Shown to buyers who are not in the group yet. Joining now
+                   starts Roblox's 14-day clock, so Шуурхай is open by their
+                   next order. The request is accepted as soon as they return. -->
+              <div class="calc-card field-spaced" id="group-invite" hidden>
+                <p class="hint" id="group-invite-text">Манай группд одоо нэгдвэл 14 хоногийн дараа Шуурхай цэнэглэлт нээгдэж, дараагийн захиалга шууд орно.</p>
+                <a class="btn btn-ghost btn-sm full field-spaced" id="group-invite-link" href="#"
+                   target="_blank" rel="noopener noreferrer">Группд нэгдэх</a>
+              </div>
 
               <!-- The order does not vanish when this is pressed: it keeps its
                    reference and stays in the history tab, resumable from
                    there. -->
+              <p class="hint field-spaced">Асуудал гарвал <a class="support-link" href="#" target="_blank" rel="noopener noreferrer">Facebook-ээр бидэнтэй холбогдоорой</a>.</p>
               <button class="btn btn-ghost full field-spaced" id="new-order-btn" type="button">Өөр захиалга үүсгэх</button>
             </div>
 
@@ -320,17 +357,20 @@
               <p id="giftcard-create-result" class="notice" role="status" aria-live="polite" hidden></p>
 
               <div id="giftcard-payment-panel" hidden>
-                <p class="hint">Доорх дансны аль нэг рүү шилжүүлнэ үү.</p>
-                <div class="bank-list" id="giftcard-bank-list"></div>
-                <div class="calc-card field-spaced">
-                  <label>Гүйлгээний утга (заавал бичнэ)</label>
-                  <span class="calc-total tabular full" id="giftcard-payment-reference">—</span>
-                  <button type="button" class="btn btn-ghost btn-sm full field-spaced" data-copy-target="giftcard-payment-reference">Хуулах</button>
-                </div>
-                <div class="line-item">
-                  <span>Шилжүүлэх дүн</span>
+                <div class="line-item line-item-total">
+                  <span>Төлөх дүн</span>
                   <strong class="tabular" id="giftcard-payment-amount">—</strong>
                 </div>
+                <div class="line-item">
+                  <span>Захиалгын код</span>
+                  <strong class="tabular" id="giftcard-payment-reference">—</strong>
+                </div>
+                <div class="calc-card field-spaced online-pay" id="giftcard-online-pay" hidden>
+                  <p class="hint">QPay, банкны апп эсвэл картаар төлнө. Код автоматаар идэвхжинэ.</p>
+                  <button type="button" class="btn btn-primary full field-spaced" id="giftcard-online-pay-btn">Төлөх</button>
+                  <p id="giftcard-online-pay-result" class="notice" role="status" aria-live="polite" hidden></p>
+                </div>
+                <p class="notice field-spaced" id="giftcard-online-pay-unavailable" role="status" hidden>Онлайн төлбөр түр ажиллахгүй байна. Түр хүлээгээд дахин оролдоно уу.</p>
 
                 <button class="btn btn-ghost full field-spaced" id="new-giftcard-btn" type="button">Өөр бэлгийн карт авах</button>
               </div>
@@ -492,16 +532,17 @@
 
     <button class="mm-auth-btn" id="generate-qr-btn" type="button">Roblox-оор нэвтрэх</button>
 
-    <div class="mm-auth-methods" id="auth-methods" hidden>
-      <a class="mm-auth-btn" id="oauth-link" href="#" target="_blank" rel="noopener noreferrer">Roblox дээр нээх ↗</a>
-      <details class="mm-qr" id="qr-fallback">
-        <summary>Өөр төхөөрөмжөөс нэвтрэх</summary>
-        <div class="mm-qr-frame">
-          <img id="qr-image" alt="Roblox OAuth зөвшөөрлийн QR код" hidden>
-          <span>Кодыг өөр төхөөрөмжийн камераар уншуулна уу.</span>
-        </div>
-      </details>
-    </div>
+    <p class="mm-auth-hint">Roblox-ийн хуудас нээгдэнэ. «Зөвшөөрөх» дармагц энд автоматаар буцна.</p>
+
+    <!-- For a computer whose Roblox login is on the phone. Hidden on touch
+         screens: a phone cannot scan its own screen. -->
+    <details class="mm-qr" id="qr-fallback">
+      <summary>Компьютер дээр үү? Утсаараа QR уншуулах</summary>
+      <div class="mm-qr-frame">
+        <img id="qr-image" alt="Roblox OAuth зөвшөөрлийн QR код" hidden>
+        <span>Утасныхаа камераар уншуулаад Roblox дээр зөвшөөрнө үү.</span>
+      </div>
+    </details>
 
     <a class="mm-auth-btn is-secondary" href="/">Нүүр хуудас руу буцах</a>
 

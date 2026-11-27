@@ -8,12 +8,11 @@
 // a header that only exists once JavaScript has run is a header that flickers
 // in on a slow connection and is missing entirely when a script fails.
 //
-// No password is asked for or handled anywhere in here. The link and the QR
-// both point at Roblox's own authorisation page; this only ever polls our own
-// server for the outcome.
+// The handshake itself lives in oauth.js, shared with the workspace.
 
 import { $, escapeHtml } from '../common/dom.js';
 import { request } from '../common/api.js';
+import { initSignInButton, initQrSignIn, takeLoginFailure, LOGIN_FAILED_NOTE } from './oauth.js';
 
 // Where a press on a price is parked until there is an account to attach it
 // to. The OAuth handshake leaves the page, so this has to outlive a
@@ -27,8 +26,6 @@ const INTENT_KEY = 'rbxmn:topup-intent';
 // Where a signed-in buyer belongs. These pages sell; the workspace is where an
 // order is actually placed, and it restores the session on its own.
 export const WORKSPACE = '/app#buy';
-
-const session = { id: null, timer: null };
 
 export function rememberIntent(intent) {
   if (!intent) return;
@@ -65,80 +62,6 @@ export function openAuth(intent = null, summary = '') {
   const sheet = $('login');
   if (!sheet.open) sheet.showModal();
   $('auth-start').focus();
-}
-
-// Polls until Roblox tells our server the visitor approved — or refused.
-// Stops on its own if a newer code has been generated in the meantime.
-async function pollStatus(sessionId) {
-  if (!session.id || session.id !== sessionId) return;
-  try {
-    const data = await request(
-      `/auth/status/${encodeURIComponent(sessionId)}`,
-      undefined,
-      'Аккаунтын төлөв шалгаж чадсангүй.'
-    );
-
-    if (data.status === 'authenticated') {
-      note(`${data.username} аккаунт холбогдлоо. Шилжиж байна…`);
-      window.location.href = WORKSPACE;
-    } else if (data.status === 'pending' || data.status === 'processing') {
-      session.timer = setTimeout(() => pollStatus(sessionId), 2000);
-    } else {
-      note(data.error || 'Баталгаажуулалт дууссангүй. Дахин нэвтэрнэ үү.', true);
-    }
-  } catch (error) {
-    note(error.message, true);
-  }
-}
-
-async function startAuth() {
-  const button = $('auth-start');
-  button.disabled = true;
-  button.textContent = 'Бэлдэж байна…';
-
-  try {
-    const data = await request('/auth/qr', undefined, 'Нэвтрэх код үүсгэж чадсангүй. Дахин оролдоно уу.');
-
-    // A newer code supersedes any handshake already in flight.
-    clearTimeout(session.timer);
-    session.id = data.sessionId;
-
-    // Assigned as properties rather than interpolated into markup: there is
-    // no attribute to break out of this way, and both values are built by our
-    // own server from a fixed Roblox host.
-    $('oauth-link').href = data.authorizationUrl;
-    $('qr-image').src = data.qrCode;
-    $('qr-image').hidden = false;
-
-    // A QR is only legible to a camera that is not the screen showing it. On
-    // a touch device the visitor is almost certainly holding their only
-    // screen, so it stays folded; on a pointer device, scanning with a phone
-    // is the usual route in, so it is open.
-    $('qr-fallback').open = window.matchMedia('(pointer: fine)').matches;
-    $('auth-methods').hidden = false;
-
-    note('10 минутын код бэлэн. Roblox дээр зөвшөөрөхийг хүлээж байна…');
-    pollStatus(data.sessionId);
-  } catch (error) {
-    note(error.message, true);
-  } finally {
-    button.disabled = false;
-    // Once a link is on screen it is the thing to press; this button drops
-    // back to being the way out of an expired code.
-    button.textContent = session.id ? 'Шинэ код авах' : 'Roblox-оор нэвтрэх';
-  }
-}
-
-// Approving happens in a second tab, so this one sits in the background for
-// the whole handshake — where browsers throttle timers to roughly once a
-// minute. Whoever comes back here has just finished approving, so check
-// immediately rather than leaving them looking at a stale sheet.
-function initReturnCheck() {
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible' || !session.id) return;
-    clearTimeout(session.timer);
-    pollStatus(session.id);
-  });
 }
 
 // A session cookie outlives the page that created it, so a visitor who has
@@ -182,7 +105,19 @@ async function loadEventStatus() {
  * Wire the chrome. Every page calls this once, at the top of its own module.
  */
 export function initShell() {
-  initReturnCheck();
+  // The sign-in itself: same tab by default (what a phone needs), with a QR
+  // fold for someone at a computer. Either way the buyer ends up in the
+  // workspace, where the parked intent is picked up.
+  initSignInButton($('auth-start'), { next: WORKSPACE, note });
+  initQrSignIn({
+    fold: $('qr-fallback'),
+    image: $('qr-image'),
+    note,
+    onAuthenticated(data) {
+      note(`${data.username} аккаунт холбогдлоо. Шилжиж байна…`);
+      window.location.href = WORKSPACE;
+    }
+  });
 
   $('login-open').addEventListener('click', (event) => {
     // Once there is a session the pill is a link to the workspace, not a way
@@ -192,7 +127,6 @@ export function initShell() {
     openAuth();
   });
 
-  $('auth-start').addEventListener('click', startAuth);
   $('auth-close').addEventListener('click', () => $('login').close());
 
   // Clicking the backdrop closes it. The dialog element itself is the whole
@@ -211,4 +145,11 @@ export function initShell() {
 
   restoreSession();
   loadEventStatus();
+
+  // Back from a Roblox approval that did not go through: reopen the sheet so
+  // trying again is one tap, rather than leaving the buyer on a dead page.
+  if (takeLoginFailure()) {
+    openAuth();
+    note(LOGIN_FAILED_NOTE, true);
+  }
 }

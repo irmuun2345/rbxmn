@@ -19,9 +19,11 @@ const groupHandlers = require('./admin/group');
 const orderHandlers = require('./admin/orders');
 const catalogHandlers = require('./admin/catalog');
 const supportHandlers = require('./admin/support');
+const adminAccountHandlers = require('./admin/admins');
 
 const MIXINS = [
   authHandlers,
+  adminAccountHandlers,
   storefrontHandlers,
   groupHandlers,
   orderHandlers,

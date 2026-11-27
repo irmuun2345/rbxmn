@@ -19,14 +19,44 @@ const LOGIN_FAILED = 'Хэрэглэгчийн нэр эсвэл нууц үг �
 // read.
 const DUMMY_HASH = '$2b$10$CwTycUXWue0Thq9StjUM0uJ8e1WQ1kQ8Jx7Q0LZ2VYNC5wBvJ0dTu';
 
-// Middleware to check if admin is authenticated
+// Shaped like every other error this API returns, so the dashboard's
+// request() helper reports it the same way as any other failure.
+const notSignedIn = (res) => res.status(401).json({ success: false, error: 'Админаар нэвтэрнэ үү.' });
+
+// Middleware to check if admin is authenticated.
+//
+// The session only says who signed in; the admins table says whether that
+// account still exists and what it may do. Reading it on every request is
+// what makes removing an admin take effect immediately — their open
+// dashboard gets a 401 on its next call — and what lets a role change apply
+// without waiting for a session to expire. Sets req.admin = { id, username,
+// role } for the handlers behind it.
 function requireAdminAuth(req, res, next) {
-  if (req.session && req.session.adminId) {
-    return next();
-  }
-  // Shaped like every other error this API returns, so the dashboard's
-  // request() helper reports it the same way as any other failure.
-  return res.status(401).json({ success: false, error: 'Админаар нэвтэрнэ үү.' });
+  const adminId = req.session && req.session.adminId;
+  if (!adminId) return notSignedIn(res);
+
+  dbHelpers.getAdminById(adminId, (error, admin) => {
+    if (error) {
+      console.error('Admin auth lookup failed:', error.message);
+      return res.status(500).json({ success: false, error: 'Админ шалгаж чадсангүй.' });
+    }
+    if (!admin) {
+      // Account removed while signed in: end the session outright.
+      return req.session.destroy(() => notSignedIn(res));
+    }
+    req.admin = { id: admin.id, username: admin.username, role: admin.role || 'admin' };
+    next();
+  });
+}
+
+// Owner-only routes: creating and removing admin accounts.
+function requireOwner(req, res, next) {
+  requireAdminAuth(req, res, () => {
+    if (req.admin.role !== 'owner') {
+      return res.status(403).json({ success: false, error: 'Зөвхөн эзэмшигч админ аккаунт удирдана.' });
+    }
+    next();
+  });
 }
 
 // Admin login function
@@ -44,7 +74,7 @@ async function adminLogin(username, password) {
         const isValid = await bcrypt.compare(password, admin ? admin.password_hash : DUMMY_HASH);
 
         if (admin && isValid) {
-          resolve({ success: true, adminId: admin.id, username: admin.username });
+          resolve({ success: true, adminId: admin.id, username: admin.username, role: admin.role || 'admin' });
         } else {
           resolve({ success: false, error: LOGIN_FAILED });
         }
@@ -95,6 +125,7 @@ async function adminRegister(username, password) {
 
 module.exports = {
   requireAdminAuth,
+  requireOwner,
   adminLogin,
   adminRegister
 };

@@ -349,6 +349,35 @@
         </div>
         <p id="levels-result" class="notice" role="status" aria-live="polite" hidden></p>
       </section>
+      <section class="panel admin-card">
+        <div class="panel-head">
+          <div>
+            <h2 class="h3">Robux Send хязгаар</h2>
+            <p>Roblox: нэг илгээлт 500 хүртэл. Bot-ын өдөр/сарын хязгаар Roblox-ын тохиргоотой таарах ёстой.</p>
+          </div>
+        </div>
+        <div class="inline-form">
+          <div class="field">
+            <label for="rs-max-per-order">Нэг захиалга (Robux)</label>
+            <input id="rs-max-per-order" type="number" min="0" step="1">
+          </div>
+          <div class="field">
+            <label for="rs-buyer-monthly">Нэг хэрэглэгч / 30 хоног</label>
+            <input id="rs-buyer-monthly" type="number" min="0" step="1">
+          </div>
+          <div class="field">
+            <label for="rs-bot-daily">Bot / 24 цаг</label>
+            <input id="rs-bot-daily" type="number" min="0" step="1">
+          </div>
+          <div class="field">
+            <label for="rs-bot-monthly">Bot / 30 хоног</label>
+            <input id="rs-bot-monthly" type="number" min="0" step="1">
+          </div>
+          <button class="btn" id="save-robux-send-limits" type="button">Хадгалах</button>
+        </div>
+        <p class="hint" id="robux-send-usage"></p>
+        <p id="robux-send-limits-result" class="notice" role="status" aria-live="polite" hidden></p>
+      </section>
     </section>
 
     <section class="admin-view" data-view="banking" aria-labelledby="view-title-banking" hidden>
@@ -605,6 +634,8 @@
             <option value="receipt.submitted">Баримт илгээсэн</option>
             <option value="receipt.duplicate_blocked">Давхардсан баримт</option>
             <option value="admin.login_failed">Нэвтрэх оролдлого амжилтгүй</option>
+            <option value="admin.created">Админ нэмсэн</option>
+            <option value="admin.deleted">Админ хассан</option>
             <option value="setting.updated">Тохиргоо өөрчлөгдсөн</option>
           </select>
         </div>
@@ -638,6 +669,33 @@
           <button class="btn" type="submit">Нууц үг шинэчлэх</button>
         </form>
         <p id="password-result" class="notice" role="status" aria-live="polite" hidden></p>
+      </section>
+
+      <!-- Owner only. Hidden for plain admins, and the routes behind it
+           refuse them anyway (requireOwner). -->
+      <section class="panel admin-card" id="admins-panel" hidden>
+        <div class="panel-head">
+          <div>
+            <h2 class="h3">Админ аккаунтууд</h2>
+            <p>Эзэмшигч админ нэмж, хасна. Админ бүх ажлыг хийнэ, харин бусад админ удирдахгүй.</p>
+          </div>
+        </div>
+        <div class="editable-list" id="admins-list"></div>
+        <form id="admin-create-form" class="field-spaced">
+          <div class="field">
+            <label for="new-admin-username">Нэвтрэх нэр</label>
+            <input id="new-admin-username" type="text" autocomplete="off" autocapitalize="none"
+                   spellcheck="false" minlength="3" maxlength="32" pattern="[A-Za-z0-9_.\-]{3,32}" required>
+            <p class="hint">3-32 тэмдэгт: латин үсэг, тоо, _ . -</p>
+          </div>
+          <div class="field">
+            <label for="new-admin-password">Нууц үг</label>
+            <input id="new-admin-password" type="password" autocomplete="new-password" minlength="12" required>
+            <p class="hint">Хамгийн багадаа 12 тэмдэгт. Шинэ админд өгөөд, нэвтэрсний дараа солиулна уу.</p>
+          </div>
+          <button class="btn btn-primary" type="submit">Админ нэмэх</button>
+        </form>
+        <p id="admins-result" class="notice" role="status" aria-live="polite" hidden></p>
       </section>
     </section>
     </main>

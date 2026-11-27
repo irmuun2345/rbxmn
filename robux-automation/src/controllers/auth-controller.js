@@ -1,5 +1,25 @@
 const crypto = require('crypto');
 
+// Where a same-tab sign-in lands afterwards. It comes from the client, so it is
+// held to a plain same-site path: a leading single slash, nothing that a
+// browser would read as another host (`//evil`, `/\evil`), no control
+// characters. Anything else falls back to the workspace.
+const DEFAULT_RETURN = '/app#buy';
+function safeReturnPath(value) {
+  if (typeof value !== 'string' || value.length > 200) return DEFAULT_RETURN;
+  if (!/^\/(?![/\\])[A-Za-z0-9\-._~/?#=&%]*$/.test(value)) return DEFAULT_RETURN;
+  return value;
+}
+
+// '/app#buy' -> '/app?login=failed#buy'. The marker goes before any #hash,
+// where the browser will send it as a query rather than swallow it.
+function withLoginFailed(path) {
+  const hashAt = path.indexOf('#');
+  const base = hashAt < 0 ? path : path.slice(0, hashAt);
+  const hash = hashAt < 0 ? '' : path.slice(hashAt);
+  return `${base}${base.includes('?') ? '&' : '?'}login=failed${hash}`;
+}
+
 class AuthController {
   constructor(dbHelpers, RobloxAuth) {
     this.dbHelpers = dbHelpers;
@@ -49,45 +69,6 @@ class AuthController {
     });
   }
 
-  renderOAuthResult(res, successful) {
-    // This page is built here rather than served from public/, so it misses
-    // the nonce stamper and has to carry the value itself. A nonce is also
-    // why the close button binds its handler in a script block instead of an
-    // onclick attribute — inline handlers can't be nonced, and allowing them
-    // would mean allowing 'unsafe-inline' site-wide.
-    const nonce = (res.locals && res.locals.cspNonce) || '';
-    const title = successful ? 'Аккаунт баталгаажлаа' : 'Баталгаажуулалт амжилтгүй';
-    const message = successful
-      ? 'Roblox аккаунт амжилттай холбогдлоо. Энэ цонхыг хаагаад үндсэн дэлгэц рүү буцна уу.'
-      : 'Хүсэлтийг баталгаажуулж чадсангүй. Үндсэн дэлгэц рүү буцаад дахин нэвтэрнэ үү.';
-
-    return res.status(successful ? 200 : 400).type('html').send(`<!doctype html>
-<html lang="mn">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${title}</title>
-  <style nonce="${nonce}">
-    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
-    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #17162f; color: #fff; }
-    main { width: min(34rem, calc(100% - 2rem)); padding: 2rem; border: 1px solid #817df7; border-radius: 1.5rem; background: #232146; box-sizing: border-box; }
-    p { color: #c5c3df; line-height: 1.65; }
-    button { border: 0; border-radius: .8rem; padding: .85rem 1.1rem; font-weight: 800; cursor: pointer; background: #ffd651; color: #17162f; }
-  </style>
-</head>
-<body>
-  <main>
-    <h1>${title}</h1>
-    <p>${message}</p>
-    <button type="button" id="close-window">Цонх хаах</button>
-  </main>
-  <script nonce="${nonce}">
-    document.getElementById('close-window').addEventListener('click', () => window.close());
-  </script>
-</body>
-</html>`);
-  }
-
   async generateQRCode(req, res) {
     try {
       const sessionId = crypto.randomBytes(24).toString('base64url');
@@ -101,8 +82,28 @@ class AuthController {
         status: 'pending',
         state,
         codeVerifier: oauthRequest.codeVerifier,
-        redirectUri: oauthRequest.redirectUri
+        redirectUri: oauthRequest.redirectUri,
+        // The site the visitor started on. ROBLOX_OAUTH_REDIRECT_URI can name
+        // a different host (it named the *.vercel.app one while the shop ran
+        // on rbx.mn), and a callback on the wrong host never sees the
+        // visitor's cookie. The callback hops back here before finishing.
+        origin: requestOrigin
       }, expiresAt);
+
+      // ?mode=redirect: the page is about to send this same tab to Roblox, so
+      // the callback will arrive carrying this browser's cookie. Remembering
+      // which handshake that is lets the callback sign the browser in and send
+      // it straight back — no second tab, no "close this window". That is the
+      // path a buyer on a phone needs.
+      //
+      // A QR handshake is deliberately not marked: the callback for it runs on
+      // whatever device scanned the code, and must not sign *that* browser in.
+      if (req.query && req.query.mode === 'redirect' && req.session) {
+        req.session.oauthReturn = {
+          sessionId,
+          next: safeReturnPath(req.query.next)
+        };
+      }
 
       res.json({
         success: true,
@@ -122,6 +123,67 @@ class AuthController {
           : 'Roblox баталгаажуулалтын хүсэлт үүсгэж чадсангүй.'
       });
     }
+  }
+
+  // Turns a finished handshake into a signed-in session on this request, and
+  // spends the handshake. Shared by the poll (QR on another device) and the
+  // callback (same-tab sign-in). Returns the universes the grant covers.
+  //
+  // consume: false signs this browser in without spending the handoff or the
+  // grant, for a callback whose QR is still being polled by another screen.
+  async establishLogin(req, sessionId, sessionData, handoffExpiresAt, { consume = true } = {}) {
+    const grant = this.oauthGrants.get(sessionId);
+
+    // The session id is rotated at the privilege change, so nothing planted in
+    // the pre-login session survives into the logged-in one. The poll runs
+    // every couple of seconds, so a browser already signed in as this user is
+    // left alone rather than handed a new cookie on every duplicate poll.
+    // regenerate() empties req.session, so anything worth keeping has to be
+    // read out first and written back after.
+    if (req.session.userId !== sessionData.localUserId) {
+      // An admin who also signs in as a customer in the same browser (to test
+      // the shop) keeps their dashboard login. It is carried across the new
+      // session id, so rotating the id still protects against fixation.
+      const { adminId, adminUsername } = req.session;
+      await new Promise((resolve, reject) => {
+        req.session.regenerate((error) => (error ? reject(error) : resolve()));
+      });
+      if (adminId) {
+        req.session.adminId = adminId;
+        req.session.adminUsername = adminUsername;
+      }
+    }
+
+    if (grant && grant.expiresAt > Date.now()) {
+      req.session.robloxAccessToken = grant.accessToken;
+      req.session.robloxAccessTokenExpiresAt = grant.expiresAt;
+      // Kept server-side only (the session row), never sent to the browser.
+      // Renews the 15-minute access token — see services/roblox-token.js.
+      req.session.robloxRefreshToken = grant.refreshToken || null;
+      req.session.authorizedUniverseIds = grant.authorizedUniverseIds;
+      if (consume) this.oauthGrants.delete(sessionId);
+    }
+
+    req.session.userId = sessionData.localUserId;
+    req.session.username = sessionData.username;
+
+    await new Promise((resolve, reject) => {
+      req.session.save((error) => (error ? reject(error) : resolve()));
+    });
+
+    // Spend the handoff only once the login it produced is durably stored.
+    // Doing it earlier would risk burning the code on a request that then
+    // failed to save, stranding a user who did nothing wrong.
+    if (consume && !sessionData.consumed) {
+      await this.saveSession(
+        sessionId,
+        sessionData.localUserId,
+        { ...sessionData, consumed: true },
+        handoffExpiresAt
+      );
+    }
+
+    return req.session.authorizedUniverseIds || [];
   }
 
   async checkAuthStatus(req, res) {
@@ -166,46 +228,9 @@ class AuthController {
           });
         }
 
-        const grant = this.oauthGrants.get(sessionId);
-
-        // The storefront polls this endpoint every couple of seconds while
-        // the QR is on screen, so the session id is only rotated on the one
-        // poll that actually signs the user in. Regenerating on every poll
-        // would hand out a new cookie a dozen times per login.
-        if (!req.session.userId) {
-          // regenerate() empties req.session, so anything worth keeping has
-          // to be read out first and written back after.
-          await new Promise((resolve, reject) => {
-            req.session.regenerate((error) => (error ? reject(error) : resolve()));
-          });
-        }
-
-        if (grant && grant.expiresAt > Date.now()) {
-          req.session.robloxAccessToken = grant.accessToken;
-          req.session.robloxAccessTokenExpiresAt = grant.expiresAt;
-          req.session.authorizedUniverseIds = grant.authorizedUniverseIds;
-          this.oauthGrants.delete(sessionId);
-        }
-
-        req.session.userId = sessionData.localUserId;
-        req.session.username = sessionData.username;
-        const authorizedUniverseIds = req.session.authorizedUniverseIds || [];
-
-        await new Promise((resolve, reject) => {
-          req.session.save((error) => (error ? reject(error) : resolve()));
-        });
-
-        // Spend the handoff only once the login it produced is durably
-        // stored. Doing it earlier would risk burning the code on a request
-        // that then failed to save, stranding a user who did nothing wrong.
-        if (!sessionData.consumed) {
-          await this.saveSession(
-            sessionId,
-            sessionData.localUserId,
-            { ...sessionData, consumed: true },
-            Number(session.expires_at)
-          );
-        }
+        const authorizedUniverseIds = await this.establishLogin(
+          req, sessionId, sessionData, Number(session.expires_at)
+        );
 
         return res.json({
           success: true,
@@ -240,14 +265,26 @@ class AuthController {
     const code = typeof req.query.code === 'string' ? req.query.code : '';
     const sessionId = state.split('.')[0];
 
+    // Did this browser start this handshake with a same-tab redirect? Only
+    // then may the callback sign it in; otherwise it is the phone that scanned
+    // a QR for some other screen, and only that screen's poll may.
+    const pending = req.session && req.session.oauthReturn;
+    const sameBrowser = Boolean(sessionId && pending && pending.sessionId === sessionId);
+    const returnTo = sameBrowser ? safeReturnPath(pending.next) : '/';
+    // Never a page of our own: a "close this window" button cannot work in a
+    // tab the site did not open, and inside Messenger there is no window to
+    // close, so buyers got stuck there. Straight back to the site instead,
+    // where ?login=failed opens the sign-in sheet with a "try again" note.
+    const fail = () => res.redirect(303, withLoginFailed(returnTo));
+
     try {
       if (!sessionId || !state) {
-        return this.renderOAuthResult(res, false);
+        return fail();
       }
 
       const session = await this.getSession(sessionId);
       if (!session) {
-        return this.renderOAuthResult(res, false);
+        return fail();
       }
 
       const sessionData = JSON.parse(session.session_data);
@@ -256,15 +293,41 @@ class AuthController {
       const validState = expectedState.length === receivedState.length
         && crypto.timingSafeEqual(expectedState, receivedState);
 
+      // Roblox sent the browser to a different host of ours than the one the
+      // login started on, so this request carries none of the visitor's
+      // cookies. Bounce it, code and state untouched, to the same path on the
+      // starting host and finish there. `origin` was written by our own
+      // server from the Host header Vercel routed — always one of this
+      // project's domains — and `hop` stops any chance of a loop.
+      const currentOrigin = typeof req.get === 'function' ? `${req.protocol}://${req.get('host')}` : null;
+      if (validState && sessionData.status === 'pending' && sessionData.origin
+          && currentOrigin && sessionData.origin !== currentOrigin && !req.query.hop
+          && /^https?:\/\/[A-Za-z0-9.-]+(:\d+)?$/.test(sessionData.origin)) {
+        const forward = new URLSearchParams();
+        Object.entries(req.query).forEach(([key, value]) => {
+          if (typeof value === 'string') forward.set(key, value);
+        });
+        forward.set('hop', '1');
+        return res.redirect(303, `${sessionData.origin}/auth/roblox/callback?${forward}`);
+      }
+
+      // A reload of the callback URL after a same-tab sign-in already went
+      // through: this browser holds the login it produced, so carry on to
+      // the site rather than show a scary failure for something that worked.
+      if (validState && sessionData.status === 'authenticated'
+          && req.session && req.session.userId === sessionData.localUserId) {
+        return res.redirect(303, DEFAULT_RETURN);
+      }
+
       if (!validState || sessionData.status !== 'pending') {
-        return this.renderOAuthResult(res, false);
+        return fail();
       }
 
       if (req.query.error || !code) {
         sessionData.status = 'rejected';
         sessionData.error = 'Roblox зөвшөөрөл цуцлагдсан.';
         await this.saveSession(sessionId, null, sessionData, Number(session.expires_at));
-        return this.renderOAuthResult(res, false);
+        return fail();
       }
 
       sessionData.status = 'processing';
@@ -284,19 +347,38 @@ class AuthController {
       this.oauthGrants.set(sessionId, {
         accessToken: profile.accessToken,
         expiresAt: profile.accessTokenExpiresAt,
+        refreshToken: profile.refreshToken,
         authorizedUniverseIds: profile.authorizedUniverseIds
       });
 
-      await this.saveSession(sessionId, user.id, {
+      const authenticated = {
         status: 'authenticated',
         localUserId: user.id,
         robloxId: profile.robloxId,
         username: profile.username,
         displayName: profile.displayName,
         picture: profile.picture
-      }, Date.now() + 10 * 60 * 1000);
+      };
+      const handoffExpiresAt = Date.now() + 10 * 60 * 1000;
+      await this.saveSession(sessionId, user.id, authenticated, handoffExpiresAt);
 
-      return this.renderOAuthResult(res, true);
+      if (sameBrowser) {
+        // Same tab, same cookie: sign in right here and go back. This also
+        // applies the Roblox grant on the instance that just received it,
+        // which a poll landing on another serverless instance cannot.
+        await this.establishLogin(req, sessionId, authenticated, handoffExpiresAt);
+        return res.redirect(303, returnTo);
+      }
+
+      // A QR scanned with a phone, or a login that ended in another browser.
+      // Rather than a dead-end "go back to the other screen" page, this
+      // browser is signed in too — it just approved on Roblox as this very
+      // account — and taken to the shop. The handoff is left unspent so the
+      // screen that showed the QR still signs itself in on its next poll.
+      if (req.session) {
+        await this.establishLogin(req, sessionId, authenticated, handoffExpiresAt, { consume: false });
+      }
+      return res.redirect(303, DEFAULT_RETURN);
     } catch (error) {
       console.error('Roblox OAuth callback error:', error.response?.data || error.message);
 
@@ -314,7 +396,7 @@ class AuthController {
         }
       }
 
-      return this.renderOAuthResult(res, false);
+      return fail();
     }
   }
 

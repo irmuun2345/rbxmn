@@ -1,5 +1,10 @@
 // Whether buyers can be offered the Game Pass delivery route at all.
 //
+// UPDATE 2026-11-18: buying a pass from its experience's Store tab works when
+// the experience is Public and rated 16+. The bot now makes the same request
+// roblox.com does (RobloxGroup.buyGamePass), and readiness requires both. The
+// history below explains why this was switched off; it is kept for context.
+//
 // Roblox disabled cross-game sales of passes and developer products on
 // 29 May 2026. Selling a pass from one experience inside another — which is
 // precisely what this route does, since the seller buys a buyer's pass without

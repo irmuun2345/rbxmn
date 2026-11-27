@@ -8,7 +8,13 @@ import { request, jsonBody } from '../common/api.js';
 // cookie is gone or expired, and main.js sends the browser to the login page.
 export async function loadAdminProfile() {
   const data = await request('/admin/profile');
-  $('admin-username').textContent = data.profile.username;
+  const isOwner = data.profile.role === 'owner';
+  $('admin-username').textContent = isOwner
+    ? `${data.profile.username} · Эзэмшигч`
+    : data.profile.username;
+  // Cosmetic only; the server refuses the account routes to non-owners.
+  $('admins-panel').hidden = !isOwner;
+  return data.profile;
 }
 
 export function initAccount() {

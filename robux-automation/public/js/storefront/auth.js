@@ -5,8 +5,9 @@
 // point at Roblox's own authorisation page, and this page only ever polls its
 // own server for the outcome.
 
-import { $, showResult, setLoading } from '../common/dom.js';
+import { $, showResult } from '../common/dom.js';
 import { request } from '../common/api.js';
+import { initSignInButton, initQrSignIn, takeLoginFailure, LOGIN_FAILED_NOTE } from './oauth.js';
 import { state } from './state.js';
 import { updateGateVisibility } from './gates.js';
 import { setAccountMenuOpen } from './account-menu.js';
@@ -70,84 +71,31 @@ export async function restoreSession() {
   }
 }
 
-// Polls until Roblox tells our server the user approved (or refused). Stops
-// on its own if a newer code has been generated in the meantime.
-async function checkAuthStatus(sessionId) {
-  if (!state.sessionId || state.sessionId !== sessionId) return;
-  try {
-    const data = await request(
-      `/auth/status/${encodeURIComponent(sessionId)}`,
-      undefined,
-      'Аккаунтын төлөв шалгаж чадсангүй.'
-    );
-    if (data.status === 'authenticated') {
-      showResult($('qr-result'), `${data.username} аккаунт холбогдлоо.`);
+const authNote = (message, isError = false) => showResult($('qr-result'), message, isError);
+let qrSignIn = null;
+
+// Same tab by default — back here to the tab the buyer was on — and a QR fold
+// for someone at a computer. See oauth.js.
+function initSignIn() {
+  initSignInButton($('generate-qr-btn'), {
+    next: () => `/app${window.location.hash || '#buy'}`,
+    note: authNote
+  });
+  qrSignIn = initQrSignIn({
+    fold: $('qr-fallback'),
+    image: $('qr-image'),
+    note: authNote,
+    onAuthenticated(data) {
+      if (state.isAuthenticated) return;
+      authNote(`${data.username} аккаунт холбогдлоо.`);
+      $('login').close();
       revealAuthenticated(data.username, data.authorizedUniverseIds || []);
-    } else if (data.status === 'pending' || data.status === 'processing') {
-      state.authPollTimer = setTimeout(() => checkAuthStatus(sessionId), 2000);
-    } else {
-      showResult($('qr-result'), data.error || 'Баталгаажуулалт дууссангүй. Дахин нэвтэрнэ үү.', true);
-    }
-  } catch (error) {
-    showResult($('qr-result'), error.message, true);
-  }
-}
-
-// Approving happens in a second tab, so this one sits in the background for
-// the whole handshake — where browsers throttle timers to roughly once a
-// minute. Whoever comes back here has just finished approving, so check
-// immediately rather than leaving them looking at a stale card.
-//
-// The pending timer is cleared first: two live chains would both reach the
-// authenticated branch and boot the signed-in page twice.
-function initReturnCheck() {
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible') return;
-    if (!state.sessionId || state.isAuthenticated) return;
-    clearTimeout(state.authPollTimer);
-    checkAuthStatus(state.sessionId);
-  });
-}
-
-function initQrCode() {
-  $('generate-qr-btn').addEventListener('click', async () => {
-    const button = $('generate-qr-btn');
-    setLoading(button, true, 'Бэлдэж байна…');
-    try {
-      const data = await request('/auth/qr', undefined, 'Нэвтрэх код үүсгэж чадсангүй. Дахин оролдоно уу.');
-      // A newer code supersedes any handshake already in flight.
-      clearTimeout(state.authPollTimer);
-      state.sessionId = data.sessionId;
-
-      // Assigned as properties rather than interpolated into markup: there is
-      // no attribute to break out of this way, so neither value needs
-      // escaping. Both are built by our own server from a fixed Roblox host.
-      $('oauth-link').href = data.authorizationUrl;
-      $('qr-image').src = data.qrCode;
-      $('qr-image').hidden = false;
-
-      // A QR is only legible to a camera that is not the screen showing it.
-      // On a touch device the visitor is almost certainly holding their only
-      // screen, so it stays folded; on a pointer device, scanning with a
-      // phone is the usual route in, so it is open.
-      $('qr-fallback').open = window.matchMedia('(pointer: fine)').matches;
-      $('auth-methods').hidden = false;
-
-      showResult($('qr-result'), '10 минутын код бэлэн. Roblox дээр зөвшөөрөхийг хүлээж байна…');
-      checkAuthStatus(data.sessionId);
-    } catch (error) {
-      showResult($('qr-result'), error.message, true);
-    } finally {
-      setLoading(button, false);
-      // Once a link is on screen it is the thing to press; this button drops
-      // back to being the way out of an expired code. Relabelled after
-      // setLoading, which restores the label it captured.
-      if (state.sessionId) {
-        button.textContent = 'Шинэ код авах';
-        button.classList.replace('btn-primary', 'btn-ghost');
-      }
     }
   });
+
+  // Back from a Roblox approval that did not go through. app.js opens the
+  // sign-in sheet for anyone without a session; this says why.
+  if (takeLoginFailure()) authNote(LOGIN_FAILED_NOTE, true);
 }
 
 function initLogout() {
@@ -158,17 +106,8 @@ function initLogout() {
       state.isAuthenticated = false;
       state.phoneLinked = false;
       state.authorizedUniverseIds = [];
-      state.sessionId = null;
-      clearTimeout(state.authPollTimer);
-
-      // The old code was spent signing in, so put the card back the way a
-      // first-time visitor finds it rather than leaving a dead link on it.
-      $('auth-methods').hidden = true;
-      $('qr-image').hidden = true;
-      $('qr-image').removeAttribute('src');
-      $('oauth-link').href = '#';
-      $('generate-qr-btn').textContent = 'Roblox-оор нэвтрэх';
-      $('generate-qr-btn').classList.replace('btn-ghost', 'btn-primary');
+      // Any QR from before is spent; the sheet starts over clean.
+      if (qrSignIn) qrSignIn.reset();
 
       resetOrderPanel();
       // The gift panel can be showing the previous account's payment
@@ -186,6 +125,8 @@ function initLogout() {
       $('gamepass-setup').hidden = true;
       $('gamepass-setup-result').hidden = true;
       // Logged out, so there's no account to compute a route for.
+      state.methods = null;
+      state.robuxSendFriend = null;
       setMethod('gamepass');
       $('auth-state').textContent = 'Холбогдоогүй';
       $('auth-state').className = 'badge login-state';
@@ -200,7 +141,6 @@ function initLogout() {
 }
 
 export function initAuth() {
-  initQrCode();
-  initReturnCheck();
+  initSignIn();
   initLogout();
 }

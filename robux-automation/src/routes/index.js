@@ -39,7 +39,7 @@ const ROUTE_GROUPS = [
   registerAccountRoutes,     // profile, phone link, membership, referrals
   registerOrderRoutes,       // creating and paying for an order
   registerGiftCardRoutes,
-  registerPaymentRoutes,     // the QPay callback
+  registerPaymentRoutes,     // the Bonum webhook and its test checkout
   registerAdminRoutes,
   registerCronRoutes         // the scheduled delivery sweep, called by Vercel Cron
 ];

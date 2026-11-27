@@ -100,9 +100,10 @@ function actionCell(order, view) {
   if (order.status === READY_TO_DELIVER) {
     const label = {
       group: 'Одоо шалгах',
-      manual: 'Хүргэсэн'
+      manual: 'Хүргэсэн',
+      robux_send: 'Илгээсэн'
     }[order.delivery_method] || 'Roblox-оос шалгах';
-    const manual = order.delivery_method === 'manual' ? ' data-manual="1"' : '';
+    const manual = ['manual', 'robux_send'].includes(order.delivery_method) ? ' data-manual="1"' : '';
     return `<button class="btn btn-sm" type="button" data-purchased="${Number(order.id)}"${manual}>${label}</button>`;
   }
   return `<span class="badge ${view.badge}">${escapeHtml(view.label)}</span>`;
@@ -170,7 +171,24 @@ function renderOrders(orders) {
   $('orders-list').innerHTML = orders.map((order) => {
     const isGroup = order.delivery_method === 'group';
     const isManual = order.delivery_method === 'manual';
+    const isRobuxSend = order.delivery_method === 'robux_send';
     const view = statusView(order.status);
+    // Robux Send is sent by hand from the bot for now, so the admin needs the
+    // exact amount and who to send it to on the row itself.
+    const methodNote = isGroup
+      ? 'Группээр'
+      : isManual
+        ? 'Гараар (Messenger)'
+        : isRobuxSend
+          ? `Robux Send · ${formatNumber(order.delivered_robux || order.price)} Robux илгээнэ`
+          : `Pass: ${formatNumber(order.listed_price)} Robux`;
+    const deliveryCell = isGroup
+      ? 'Групп'
+      : isManual
+        ? 'Messenger'
+        : isRobuxSend
+          ? `<a href="https://www.roblox.com/users/${Number(order.roblox_id)}/profile" target="_blank" rel="noopener noreferrer">Robux Send → ${escapeHtml(order.username)} ↗</a>`
+          : `<a href="${escapeHtml(order.purchaseUrl)}" target="_blank" rel="noopener noreferrer">#${Number(order.roblox_gamepass_id)} ↗</a>`;
     return `
       <tr>
         <td data-label="Хэрэглэгч">
@@ -179,7 +197,7 @@ function renderOrders(orders) {
         </td>
         <td data-label="Захиалга">
           <strong>${formatNumber(order.price)} Robux</strong>
-          <small>${isGroup ? 'Группээр' : isManual ? 'Гараар (Messenger)' : `Pass: ${formatNumber(order.listed_price)} Robux`}</small>
+          <small>${methodNote}</small>
         </td>
         <td data-label="Төлбөр">
           <strong>${order.amount_mnt ? formatMnt(order.amount_mnt) : '—'}</strong>
@@ -188,9 +206,7 @@ function renderOrders(orders) {
           ${order.rejection_reason ? `<small class="reject-reason">${escapeHtml(order.rejection_reason)}</small>` : ''}
         </td>
         <td data-label="Баримт">${receiptCell(order)}</td>
-        <td data-label="Хүргэлт">${isGroup || isManual
-          ? (isGroup ? 'Групп' : 'Messenger')
-          : `<a href="${escapeHtml(order.purchaseUrl)}" target="_blank" rel="noopener noreferrer">#${Number(order.roblox_gamepass_id)} ↗</a>`}</td>
+        <td data-label="Хүргэлт">${deliveryCell}</td>
         <td data-label="Үйлдэл" class="action-buttons">${actionCell(order, view)}</td>
       </tr>`;
   }).join('');
@@ -243,8 +259,8 @@ export function initOrders() {
     if (button.dataset.manual) {
       const sure = await confirmDialog(
         'Хүргэсэн гэж бүртгэх үү?',
-        'Robux-ыг хэрэглэгчид гараар хүргэсэн эсэхээ шалгана уу. Энэ үйлдлийг буцаах боломжгүй.',
-        { confirmLabel: 'Хүргэсэн' }
+        'Robux-ыг хэрэглэгчид хүргэсэн (Robux Send бол bot-оос илгээсэн) эсэхээ шалгана уу. Энэ үйлдлийг буцаах боломжгүй.',
+        { confirmLabel: button.textContent.trim() || 'Хүргэсэн' }
       );
       if (!sure) return;
     }

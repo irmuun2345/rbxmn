@@ -1,41 +1,78 @@
-// How this buyer's Robux will actually be delivered.
+// How this buyer's Robux will be delivered — the buyer picks one of three
+// named methods:
 //
-// The route is decided by the server and is deliberately never named on
-// screen. A buyer is purchasing Robux; which pipe they arrive down is our
-// plumbing, and every label, badge, countdown and join step that used to
-// describe it has been removed. What is left is the single question the
-// server cannot answer for them — which of their own experiences to use —
-// and it is only asked when there is genuinely a choice.
+//   robux_send — Robux Send: the bot sends Robux to a friend. Capped.
+//   group      — Шуурхай цэнэглэлт: group payout. Only shown to returning
+//                buyers, and locked with a countdown until their group
+//                membership matures.
+//   gamepass   — Хүлээлттэй цэнэглэлт: the bot buys the buyer's game pass;
+//                Robux arrive after Roblox's pending period.
 //
-// The one prerequisite the buyer has to satisfy in person is handled by
-// openMembershipSetup below, silently.
+// Which methods exist for this buyer comes from /order/eligibility. The
+// server re-checks everything when the order is placed; this file only
+// decides what the page shows.
 
 import { $, showResult, setLoading } from '../common/dom.js';
 import { request, jsonBody } from '../common/api.js';
+import { formatNumber } from '../common/format.js';
 import { state } from './state.js';
 
-// One tab per browser session at most. A buyer who ignores it should not be
-// handed another on every reload.
-const SETUP_TAB_FLAG = 'rbx.setup-opened';
+const METHOD_FIELDS = {
+  gamepass: 'method-gamepass-fields',
+  group: 'method-group-fields',
+  robux_send: 'method-robux-send-fields'
+};
 
 export function setMethod(method) {
   state.method = method;
-  $('method-gamepass-fields').hidden = method !== 'gamepass';
-  // The button used to change its wording with the route, which told the
-  // buyer there were two of them. There is one order, so there is one label.
+  Object.entries(METHOD_FIELDS).forEach(([name, id]) => {
+    const fields = $(id);
+    if (fields) fields.hidden = method !== name;
+  });
+  document.querySelectorAll('#method-picker [data-method]').forEach((card) => {
+    const picked = card.dataset.method === method;
+    card.setAttribute('aria-checked', String(picked));
+    card.tabIndex = picked ? 0 : -1;
+  });
   $('create-order-btn').textContent = 'Захиалга үүсгэх';
+  renderSetup();
   updateCreateButtonState();
+  if (method === 'gamepass') loadExperienceReadiness();
+}
+
+function selectedPackageRobux() {
+  const pkg = state.packages.find((item) => item.id === state.selectedOrderPackageId);
+  return pkg ? Number(pkg.robuxAmount) : 0;
 }
 
 // Why the order cannot be placed right now, or null when it can. Kept as a
 // message rather than a boolean because the button stays clickable.
-//
-// None of these name a delivery route. Each says only what the buyer can
-// actually do about it.
 export function orderBlockedReason() {
-  // The server has not said which route this buyer gets yet. Guessing would
-  // put a group-eligible buyer on the manual route just for clicking early.
   if (!state.method) return 'Түр хүлээнэ үү, мэдээлэл ачаалж байна…';
+
+  if (state.method === 'group') {
+    const group = state.methods?.group;
+    if (!group?.eligible) {
+      return group?.isMember
+        ? `Шуурхай цэнэглэлт ${group.daysRemaining} хоногийн дараа нээгдэнэ. Одоохондоо өөр аргаар захиална уу.`
+        : 'Шуурхай цэнэглэлт ашиглахын тулд эхлээд манай группд нэгдэнэ үү.';
+    }
+    return null;
+  }
+
+  if (state.method === 'robux_send') {
+    const send = state.methods?.robuxSend;
+    if (!send?.available) return 'Robux Send одоогоор боломжгүй байна. Өөр аргаар захиална уу.';
+    const robux = selectedPackageRobux();
+    if (robux && robux > send.orderLimit) {
+      return `Robux Send-ээр одоогоор ${formatNumber(send.orderLimit)} Robux хүртэл авах боломжтой. Жижиг багц сонгоно уу.`;
+    }
+    if (state.robuxSendFriend !== true) {
+      return 'Эхлээд bot-ыг Roblox дээр найзаар нэмээд «Шалгах» дарна уу.';
+    }
+    return null;
+  }
+
   if (state.method !== 'gamepass') return null;
 
   // The route is closed platform-side. Nothing the buyer does today reopens
@@ -87,11 +124,16 @@ function renderStep(id, done, status) {
 function renderSetup() {
   const panel = $('gamepass-setup');
   const universeId = selectedUniverseId();
-  const show = state.method === 'gamepass' && !state.gamepassDisabled && Boolean(universeId);
+  const readiness = state.experienceReadiness[universeId];
+  // Only shown when there is something to fix: the experience is known to be
+  // private, or the check itself failed. A buyer whose game is already
+  // public — or whose check is still in flight — is not told about it.
+  const needsAttention = Boolean(readiness) && (Boolean(readiness.error) || !readiness.ready);
+  const show = state.method === 'gamepass' && !state.gamepassDisabled
+    && Boolean(universeId) && needsAttention;
   panel.hidden = !show;
   if (!show) return;
 
-  const readiness = state.experienceReadiness[universeId];
   const age = `${readiness?.requiredAge || state.requiredAge}+`;
   $('gamepass-setup-age').textContent = age;
   panel.querySelectorAll('[data-required-age]').forEach((node) => { node.textContent = age; });
@@ -103,9 +145,18 @@ function renderSetup() {
 
   if (!readiness || readiness.error) {
     renderStep('setup-step-public', false, '');
+    renderStep('setup-step-age', false, '');
     return;
   }
   renderStep('setup-step-public', readiness.isPublic, 'Тоглоом одоогоор Private байна.');
+  // A pass is only buyable from the Store tab of a 16+ experience.
+  renderStep(
+    'setup-step-age',
+    Boolean(readiness.ageOk),
+    readiness.rated
+      ? `Одоогийн үнэлгээ ${readiness.minimumAge}+. Creator Dashboard → Maturity & Compliance асуулгыг шинэчилнэ үү.`
+      : 'Насны үнэлгээ хийгдээгүй. Creator Dashboard → Maturity & Compliance асуулгыг бөглөнө үү.'
+  );
 }
 
 // Asks Roblox, via the server, where the buyer's experiences stand.
@@ -123,7 +174,9 @@ export async function loadExperienceReadiness({ announce = false } = {}) {
     });
     if (announce) {
       const readiness = state.experienceReadiness[selectedUniverseId()];
-      if (readiness?.ready) showResult(result, 'Бэлэн боллоо. Одоо захиалга үүсгэж болно.');
+      // The setup panel hides itself once the game is ready, so the good
+      // news goes under the order button instead of inside the vanished panel.
+      if (readiness?.ready) showResult($('create-result'), 'Бэлэн боллоо. Одоо захиалга үүсгэж болно.');
       else if (readiness) showResult(result, readiness.message || readiness.error, true);
       else result.hidden = true;
     }
@@ -178,71 +231,137 @@ function applyGamepassAvailability(gamepass) {
   updateCreateButtonState();
 }
 
-// The one step the server genuinely cannot take for the buyer.
-//
-// Roblox has no OAuth scope that lets a site join a group on a user's behalf
-// — that action needs their own session, which we never hold — so the
-// request itself has to come from them. Everything after it is automatic:
-// the bot accepts the request and the clock starts without anyone asking.
-//
-// So the page opens the page that sends it, once, and says nothing. A tab
-// opened outside a user gesture is blocked by most browsers, which is why
-// the blocked case re-arms itself against the buyer's next click rather than
-// failing silently — the fallback is what makes this work at all.
-// `setup` is null unless the server decided this buyer still has that step to
-// take. It carries a URL and nothing else — no id, no name, no membership
-// dates — so there is nothing here to render even by accident.
-function openMembershipSetup(setup) {
-  if (!setup || !setup.url) return;
-
-  try {
-    if (sessionStorage.getItem(SETUP_TAB_FLAG)) return;
-    sessionStorage.setItem(SETUP_TAB_FLAG, '1');
-  } catch {
-    // Private mode, or storage switched off. Better to open it once more
-    // than to never open it at all.
-  }
-
-  // Not window.open(url, '_blank', 'noopener'): with noopener in the feature
-  // string the call returns null even when it succeeds, so the blocked-check
-  // below would fire on every open and hand out a second tab on the next
-  // click. Severing the opener afterwards keeps the guarantee and the
-  // return value.
-  const open = () => {
-    const tab = window.open(setup.url, '_blank');
-    if (tab) tab.opener = null;
-    return tab;
-  };
-  if (open()) return;
-
-  const retry = () => {
-    document.removeEventListener('click', retry, true);
-    document.removeEventListener('keydown', retry, true);
-    open();
-  };
-  document.addEventListener('click', retry, true);
-  document.addEventListener('keydown', retry, true);
+// Messenger is the help desk. Every "Тусламж" link on the page points there,
+// and they stay hidden if it is not configured.
+function renderSupportLinks(url) {
+  document.querySelectorAll('.support-link').forEach((link) => {
+    if (url) link.href = url;
+    if (link.classList.contains('btn')) link.hidden = !url;
+  });
 }
 
-// `firstRun` is true only for a sign-in that just happened. A session
-// restored on page load is not a login, and opening an unexplained tab at
-// someone who merely refreshed would be hostile.
-export async function loadFulfillmentRoute({ firstRun = false } = {}) {
+// Шуурхай: the countdown, or the join link for someone not yet in the group.
+function renderGroupFields(group) {
+  const card = document.querySelector('#method-picker [data-method="group"]');
+  card.hidden = !group?.visible;
+  if (!group?.visible) return;
+
+  const note = card.querySelector('[data-method-note]');
+  card.classList.toggle('is-locked', !group.eligible);
+  const join = $('group-join-link');
+  join.hidden = Boolean(group.isMember) || !group.groupUrl;
+  if (group.groupUrl) join.href = group.groupUrl;
+
+  if (group.eligible) {
+    note.textContent = 'Группээр шууд орно';
+    $('group-status-text').textContent = 'Таны аккаунт бэлэн. Төлбөр баталгаажмагц Robux шууд орно.';
+  } else if (group.isMember) {
+    note.textContent = `🔒 ${group.daysRemaining} хоног үлдсэн`;
+    $('group-status-text').textContent =
+      `Roblox-ын дүрмээр группд ${group.requiredDays} хоног болсны дараа нээгдэнэ. Үлдсэн: ${group.daysRemaining} хоног.`;
+  } else {
+    note.textContent = '🔒 Группд нэгдэх шаардлагатай';
+    $('group-status-text').textContent =
+      `Манай группд нэгдээд ${group.requiredDays || 14} хоногийн дараа Шуурхай цэнэглэлт нээгдэнэ.`;
+  }
+}
+
+function renderRobuxSendFields(send) {
+  const card = document.querySelector('#method-picker [data-method="robux_send"]');
+  card.hidden = !send;
+  if (!send) return;
+  card.classList.toggle('is-locked', !send.available);
+  if (send.botProfileUrl) $('robux-send-bot-link').href = send.botProfileUrl;
+  $('robux-send-limit-text').textContent = send.available
+    ? `Нэг удаад ${formatNumber(send.orderLimit)} Robux хүртэл · энэ сард танд ${formatNumber(send.buyerRemaining)} Robux үлдсэн.`
+    : 'Robux Send одоогоор дүүрсэн байна. Өөр аргаар захиална уу.';
+}
+
+// Asks the server whether the buyer is friends with the bot. The server also
+// accepts a pending friend request from the buyer, so pressing «Шалгах»
+// after sending the request is the whole setup.
+async function checkRobuxSendFriend({ announce = false } = {}) {
+  const result = $('robux-send-result');
+  try {
+    const data = await request('/robux-send/status?checkFriend=1', undefined, 'Шалгаж чадсангүй.');
+    state.robuxSendFriend = data.isFriend;
+    if (state.methods) {
+      state.methods.robuxSend = { ...state.methods.robuxSend, ...data };
+      renderRobuxSendFields(state.methods.robuxSend);
+    }
+    if (announce) {
+      if (data.isFriend) showResult(result, 'Найз боллоо. Одоо захиалга үүсгэж болно.');
+      else if (data.isFriend === false) showResult(result, 'Bot-тай найз болоогүй байна. Найзын хүсэлт илгээгээд дахин шалгана уу.', true);
+      else showResult(result, 'Roblox хариу өгсөнгүй. Дахин оролдоно уу.', true);
+    }
+  } catch (error) {
+    if (announce) showResult(result, error.message, true);
+  }
+  updateCreateButtonState();
+}
+
+// Which method is selected when the panel first draws: Шуурхай if it is open
+// (no wait, no cap), else Robux Send, else the game pass.
+function defaultMethod(methods) {
+  if (methods.group?.visible && methods.group.eligible) return 'group';
+  if (methods.robuxSend?.available) return 'robux_send';
+  if (methods.gamepass?.available || methods.gamepass?.universeIds?.length) return 'gamepass';
+  return methods.robuxSend ? 'robux_send' : 'gamepass';
+}
+
+export async function loadFulfillmentRoute() {
   try {
     const data = await request('/order/eligibility');
-    state.messengerUrl = data.messengerUrl || null;
+    state.messengerUrl = data.supportUrl || data.messengerUrl || null;
+    renderSupportLinks(state.messengerUrl);
     applyGamepassAvailability(data.gamepass);
-    setMethod(data.route);
-    if (firstRun) openMembershipSetup(data.setup);
-    loadExperienceReadiness();
+
+    if (!data.methods) {
+      // The server could not work the methods out (Roblox down). Offer the
+      // game pass, which needs nothing from Roblox to be shown.
+      state.methods = null;
+      document.querySelector('#method-picker [data-method="gamepass"]').hidden = false;
+      setMethod('gamepass');
+      return;
+    }
+
+    state.methods = data.methods;
+    document.querySelector('#method-picker [data-method="gamepass"]').hidden =
+      Boolean(data.methods.gamepass?.disabled);
+    renderGroupFields(data.methods.group);
+    renderRobuxSendFields(data.methods.robuxSend);
+
+    // Keep the buyer's own pick across refreshes if it still exists.
+    const current = state.method;
+    const stillShown = current
+      && !document.querySelector(`#method-picker [data-method="${current}"]`)?.hidden;
+    setMethod(stillShown ? current : defaultMethod(data.methods));
+
+    if (data.methods.robuxSend?.available) checkRobuxSendFriend();
   } catch {
-    // Never block ordering on this — fall back to the route that has no
-    // external precondition. The server re-decides when the order is placed.
-    setMethod('manual');
+    state.methods = null;
+    document.querySelector('#method-picker [data-method="gamepass"]').hidden = false;
+    setMethod('gamepass');
   }
 }
 
 export function initFulfilment() {
+  $('method-picker').addEventListener('click', (event) => {
+    const card = event.target.closest('[data-method]');
+    if (!card || card.hidden) return;
+    setMethod(card.dataset.method);
+  });
+
+  $('robux-send-check').addEventListener('click', async () => {
+    const button = $('robux-send-check');
+    setLoading(button, true, 'Шалгаж байна…');
+    try {
+      await checkRobuxSendFriend({ announce: true });
+    } finally {
+      setLoading(button, false);
+    }
+  });
+
   $('gamepass-universe').addEventListener('change', () => {
     renderSetup();
     updateCreateButtonState();
@@ -262,9 +381,9 @@ export function initFulfilment() {
         'Public болгож чадсангүй.'
       );
       if (data.readiness) state.experienceReadiness[universeId] = data.readiness;
-      showResult(result, data.readiness?.ready
-        ? 'Бэлэн боллоо. Одоо захиалга үүсгэж болно.'
-        : 'Тоглоом Public боллоо.');
+      // Ready means the panel is about to hide, so say so under the button.
+      if (data.readiness?.ready) showResult($('create-result'), 'Бэлэн боллоо. Одоо захиалга үүсгэж болно.');
+      else showResult(result, 'Тоглоом Public боллоо.');
     } catch (error) {
       showResult(result, error.message, true);
     } finally {
@@ -274,8 +393,22 @@ export function initFulfilment() {
     }
   });
 
-  // The buyer comes back from Creator Dashboard and asks again. Rechecks
-  // every granted experience, not just the selected one: it is one request.
+  // Making the game Public happens on Creator Dashboard, in another tab. When
+  // the buyer comes back here, check again straight away — they should not
+  // have to find and press «Шалгах» for the panel to notice. Only while the
+  // panel is showing (something still to fix), and not more than every few
+  // seconds however often the tab is switched.
+  let lastAutoCheck = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    if ($('gamepass-setup').hidden) return;
+    if (Date.now() - lastAutoCheck < 5000) return;
+    lastAutoCheck = Date.now();
+    loadExperienceReadiness({ announce: true });
+  });
+
+  // The buyer can also ask by hand. Rechecks every granted experience, not
+  // just the selected one: it is one request.
   $('gamepass-setup-check').addEventListener('click', async () => {
     const button = $('gamepass-setup-check');
     setLoading(button, true, 'Шалгаж байна…');

@@ -19,13 +19,15 @@ export const state = {
   // The linked Roblox username. Only used to label the Messenger hand-off.
   username: '',
 
-  // Fulfilment: 'group' (bot pays out from group funds), 'gamepass', or
-  // 'manual' (an admin delivers by hand after a Messenger chat).
-  // Chosen by the server, never by the buyer — see fulfilment.js.
-  // Null until /order/eligibility answers.
+  // Fulfilment method the buyer picked: 'robux_send' (Robux Send), 'group'
+  // (Шуурхай) or 'gamepass' (Хүлээлттэй). Null until /order/eligibility
+  // answers. See fulfilment.js.
   method: null,
-  // Our Messenger page, as the server reports it. Null until known, and
-  // null for good if it is not configured.
+  // /order/eligibility's `methods`: what each method offers this buyer.
+  methods: null,
+  // Robux Send: is the buyer friends with the bot? null = not checked yet.
+  robuxSendFriend: null,
+  // Our Messenger page — the help desk. Null if not configured.
   messengerUrl: null,
   authorizedUniverseIds: [],
   // True when the server reports the Game Pass route as closed platform-side,

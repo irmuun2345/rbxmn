@@ -1,12 +1,14 @@
 const { ensurePhoneLinked } = require('./phone-controller');
 const { isGamePassRouteEnabled, GAMEPASS_DISABLED_MESSAGE } = require('../services/gamepass-route');
 const { messengerUrl, MESSENGER_NOT_CONFIGURED_MESSAGE } = require('../services/manual-route');
-const { evaluateReadiness, readinessMessage, requiredMinimumAge } = require('../services/experience-readiness');
+const { evaluateReadiness, readinessMessage, requiredMinimumAge, parseAgeRating } = require('../services/experience-readiness');
+const { freshAccessToken } = require('../services/roblox-token');
 const { priceForPackage } = require('../services/pricing');
 const { generateUniqueReference } = require('../services/payment-reference');
 const { checkEligibility } = require('../services/group-eligibility');
 const referrals = require('../services/referrals');
 const { ORDER_STATUS } = require('../services/order-status');
+const robuxSend = require('../services/robux-send');
 
 // Roblox takes 30% of a Game Pass sale, so the seller keeps 0.70 of the list
 // price. To put N Robux in the buyer's hands we must therefore list — and pay
@@ -214,7 +216,22 @@ class GamePassController {
 
   async checkExperience(universeId, accessToken) {
     const universe = await this.RobloxAuth.getUniverse(universeId, accessToken);
-    return evaluateReadiness(universe);
+
+    // The Open Cloud resource has been seen without a readable ageRating for
+    // a game that is rated. Fall back to the rating roblox.com shows on the
+    // game page. If that lookup fails too, the experience reads as unrated —
+    // failing closed, as the rest of the readiness check does.
+    let fallbackMinimumAge = null;
+    if (parseAgeRating(universe?.ageRating) === null
+        && typeof this.RobloxAuth.getAgeRecommendation === 'function') {
+      console.warn(`Universe ${universeId}: Open Cloud ageRating unreadable (${JSON.stringify(universe?.ageRating ?? null)}); using game-page rating.`);
+      try {
+        fallbackMinimumAge = await this.RobloxAuth.getAgeRecommendation(universeId);
+      } catch (error) {
+        console.error(`Age recommendation lookup for ${universeId} failed:`, error.response?.status || error.message);
+      }
+    }
+    return evaluateReadiness(universe, { fallbackMinimumAge });
   }
 
   // What the storefront's setup checklist needs, and nothing more.
@@ -226,6 +243,7 @@ class GamePassController {
       rated: readiness.rated,
       minimumAge: readiness.minimumAge,
       requiredAge: readiness.requiredAge,
+      ageOk: readiness.ageOk,
       missing: readiness.missing,
       ready: readiness.ready,
       message: readinessMessage(readiness)
@@ -246,10 +264,12 @@ class GamePassController {
       return res.status(403).json({ success: false, error: 'Энэ тоглоомд зөвшөөрөл өгөөгүй байна.' });
     }
     const universeIds = requested ? [requested] : authorized.slice(0, 10);
+    // Renewed through the OAuth refresh token if the 15-minute one lapsed.
+    const token = await freshAccessToken(req, this.RobloxAuth);
 
     const experiences = await Promise.all(universeIds.map(async (universeId) => {
       try {
-        const readiness = await this.checkExperience(universeId, req.session.robloxAccessToken);
+        const readiness = await this.checkExperience(universeId, token);
         return GamePassController.publicReadiness(universeId, readiness);
       } catch (error) {
         console.error(`Readiness check for universe ${universeId} failed:`, error.response?.status || error.message);
@@ -275,11 +295,11 @@ class GamePassController {
     if (!/^\d+$/.test(universeId) || !authorized.includes(universeId)) {
       return res.status(403).json({ success: false, error: 'Энэ тоглоомд зөвшөөрөл өгөөгүй байна.' });
     }
-    if (!req.session.robloxAccessToken || Number(req.session.robloxAccessTokenExpiresAt) <= Date.now()) {
+    const token = await freshAccessToken(req, this.RobloxAuth);
+    if (!token) {
       return res.status(401).json({ success: false, error: 'Roblox зөвшөөрлийн хугацаа дууссан. Дахин нэвтэрнэ үү.' });
     }
 
-    const token = req.session.robloxAccessToken;
     let before;
     try {
       before = await this.checkExperience(universeId, token);
@@ -355,13 +375,13 @@ class GamePassController {
       return res.status(400).json({ success: false, error: 'Robux багцаа сонгоно уу.' });
     }
 
-    if (
-      !req.session.robloxAccessToken
-      || Number(req.session.robloxAccessTokenExpiresAt) <= Date.now()
-    ) {
+    // Renewed silently through the OAuth refresh token; only a buyer whose
+    // Roblox consent is truly gone is asked to sign in again.
+    const accessToken = await freshAccessToken(req, this.RobloxAuth);
+    if (!accessToken) {
       return res.status(401).json({
         success: false,
-        error: 'Roblox зөвшөөрлийн хугацаа дууссан. QR-аар дахин холбоно уу.'
+        error: 'Roblox зөвшөөрлийн хугацаа дууссан. Дахин нэвтэрнэ үү.'
       });
     }
 
@@ -415,7 +435,7 @@ class GamePassController {
       // asked. Fails closed — see services/experience-readiness.js.
       let readiness;
       try {
-        readiness = await this.checkExperience(normalizedUniverseId, req.session.robloxAccessToken);
+        readiness = await this.checkExperience(normalizedUniverseId, accessToken);
       } catch (error) {
         console.error('Experience readiness check failed:', error.response?.status || error.message);
         return res.status(502).json({
@@ -443,7 +463,7 @@ class GamePassController {
       const paymentReference = await generateUniqueReference(this.dbHelpers);
       const { name, description } = GAME_PASS_IDENTITY;
       const robloxGamePass = await this.RobloxAuth.createGamePass({
-        accessToken: req.session.robloxAccessToken,
+        accessToken,
         universeId: normalizedUniverseId,
         name,
         description,
@@ -520,6 +540,19 @@ class GamePassController {
         return res.status(503).json({
           success: false,
           error: 'Үйлчилгээ түр хугацаанд боломжгүй байна. Дэмжлэгтэй холбогдоно уу.'
+        });
+      }
+
+      // Шуурхай is a returning-buyer perk: it only opens once this account
+      // has had at least one order delivered by any method.
+      const returning = await new Promise((resolve, reject) => {
+        this.dbHelpers.hasCompletedOrder(req.session.userId, (error, found) => (error ? reject(error) : resolve(found)));
+      });
+      if (!returning) {
+        return res.status(403).json({
+          success: false,
+          error: 'Шуурхай цэнэглэлт өмнө нь худалдан авалт хийсэн хэрэглэгчдэд нээгддэг. Эхний захиалгаа өөр аргаар хийнэ үү.',
+          reason: 'first_order'
         });
       }
 
@@ -659,6 +692,153 @@ class GamePassController {
       }
       console.error('Create manual order error:', error.response?.data || error.message);
       res.status(500).json({ success: false, error: 'Захиалга үүсгэж чадсангүй. Дахин оролдоно уу.' });
+    }
+  }
+
+  // Robux Send — see services/robux-send.js. Priced exactly like the other
+  // routes. Two extra gates, both checked live before anything is written:
+  // the amount must fit every cap (per order, buyer monthly, bot budget), and
+  // the buyer must already be friends with the bot, because Roblox only lets
+  // the bot send to a friend and a paid order nobody can deliver is the worst
+  // outcome this flow can produce.
+  async createRobuxSendOrder(req, res) {
+    const packageId = Number(req.body.packageId);
+    if (!Number.isInteger(packageId)) {
+      return res.status(400).json({ success: false, error: 'Robux багцаа сонгоно уу.' });
+    }
+
+    try {
+      await ensurePhoneLinked(this.dbHelpers, req.session.userId);
+
+      const existing = await this.getActiveOrderForUser(req.session.userId);
+      if (existing) {
+        return this.respondWithExistingOrder(res, existing);
+      }
+
+      const quote = await this.quotePackage(req.session.userId, packageId);
+      const { desiredRobux, deliveredRobux, terms, referralBonusRobux } = quote;
+
+      // Bonuses can push the delivered amount over the cap, so the check is
+      // on what the bot would actually send.
+      const usage = await robuxSend.getUsage(this.dbHelpers, req.session.userId);
+      const refusal = robuxSend.refusalFor(deliveredRobux, usage);
+      if (refusal) {
+        return res.status(409).json({
+          success: false,
+          error: refusal,
+          reason: 'robux_send_limit',
+          available: usage.available
+        });
+      }
+
+      const [bot, user] = await Promise.all([
+        new Promise((resolve, reject) => {
+          this.dbHelpers.getActiveSellerBot((error, row) => (error ? reject(error) : resolve(row)));
+        }),
+        new Promise((resolve, reject) => {
+          this.dbHelpers.getUserById(req.session.userId, (error, row) => (error ? reject(error) : resolve(row)));
+        })
+      ]);
+      if (!bot?.cookie) {
+        return res.status(503).json({
+          success: false,
+          error: 'Robux Send түр боломжгүй байна. Өөр аргаар захиална уу.'
+        });
+      }
+
+      let friendship;
+      try {
+        friendship = await robuxSend.ensureFriendship(bot, user?.roblox_id);
+      } catch (error) {
+        console.error('Robux Send friend check failed:', error.response?.status || error.message);
+        return res.status(502).json({
+          success: false,
+          error: 'Roblox-оос найзын төлөв шалгаж чадсангүй. Дахин оролдоно уу.'
+        });
+      }
+      if (friendship !== 'friends') {
+        return res.status(409).json({
+          success: false,
+          error: 'Эхлээд манай bot аккаунтыг Roblox дээр найзаар нэмнэ үү, дараа нь «Шалгах» дарна уу.',
+          reason: 'not_friends',
+          botProfileUrl: robuxSend.botProfileUrl(bot)
+        });
+      }
+
+      const paymentReference = await generateUniqueReference(this.dbHelpers);
+      const order = await new Promise((resolve, reject) => {
+        this.dbHelpers.createRobuxSendOrder(
+          req.session.userId,
+          desiredRobux,
+          quote.amountMnt,
+          quote.ratePer100Mnt,
+          paymentReference,
+          deliveredRobux,
+          quote.bonusPercent,
+          (error, result) => (error ? reject(error) : resolve(result))
+        );
+      });
+
+      await this.attachReferralToOrder(order.id, terms, desiredRobux, referralBonusRobux);
+
+      res.json({
+        ...GamePassController.quoteResponse(quote, {
+          orderId: order.id,
+          paymentReference,
+          banks: await this.getBankDetails()
+        }),
+        message: 'Захиалга үүслээ. Төлбөр баталгаажмагц Robux илгээгдэнэ.',
+        deliveryMethod: 'robux_send'
+      });
+    } catch (error) {
+      if (error.code === 'PHONE_NOT_LINKED') {
+        return res.status(403).json({ success: false, error: error.message });
+      }
+      if (error.code === 'PACKAGE_NOT_FOUND') {
+        return res.status(400).json({ success: false, error: error.message });
+      }
+      console.error('Create Robux Send order error:', error.response?.data || error.message);
+      res.status(500).json({ success: false, error: 'Захиалга үүсгэж чадсангүй. Дахин оролдоно уу.' });
+    }
+  }
+
+  // GET /robux-send/status — the buyer's Robux Send standing, and the live
+  // friend check behind the «Шалгах» button (which also accepts a pending
+  // friend request to the bot).
+  async getRobuxSendStatus(req, res) {
+    try {
+      const [usage, bot, user] = await Promise.all([
+        robuxSend.getUsage(this.dbHelpers, req.session.userId),
+        new Promise((resolve, reject) => {
+          this.dbHelpers.getActiveSellerBot((error, row) => (error ? reject(error) : resolve(row)));
+        }),
+        new Promise((resolve, reject) => {
+          this.dbHelpers.getUserById(req.session.userId, (error, row) => (error ? reject(error) : resolve(row)));
+        })
+      ]);
+
+      let isFriend = null;
+      if (bot?.cookie && req.query.checkFriend === '1') {
+        try {
+          isFriend = (await robuxSend.ensureFriendship(bot, user?.roblox_id)) === 'friends';
+        } catch (error) {
+          console.error('Robux Send friend check failed:', error.response?.status || error.message);
+        }
+      }
+
+      res.json({
+        success: true,
+        available: Boolean(bot?.cookie) && usage.available >= 10,
+        maxPerOrder: usage.limits.maxPerOrder,
+        buyerRemaining: usage.buyerRemaining,
+        orderLimit: usage.available,
+        botProfileUrl: robuxSend.botProfileUrl(bot),
+        botUsername: bot?.username || null,
+        isFriend
+      });
+    } catch (error) {
+      console.error('Robux Send status error:', error);
+      res.status(500).json({ success: false, error: 'Robux Send-ийн мэдээлэл авч чадсангүй.' });
     }
   }
 

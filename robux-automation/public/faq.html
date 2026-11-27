@@ -74,11 +74,11 @@
     <div class="faq">
       <details class="faq-item">
         <summary><span>Та нар найдвартай юу? Robux минь ирэх үү?</span><span class="faq-mark" aria-hidden="true">+</span></summary>
-        <div class="faq-body"><p>Тийм. Roblox-ийн албан ёсны OAuth 2.0-оор холбогддог тул нууц үг бидэнд ирэхгүй. Захиалга бүр өөрийн гүйлгээний утгатай бөгөөд төлбөр баталгаажмагц Robux автоматаар хүргэгдэнэ.</p></div>
+        <div class="faq-body"><p>Тийм. Roblox-ийн албан ёсны OAuth 2.0-оор холбогддог тул нууц үг бидэнд ирэхгүй. Захиалга бүр өөрийн кодтой бөгөөд төлбөр баталгаажмагц Robux автоматаар хүргэгдэнэ.</p></div>
       </details>
       <details class="faq-item">
         <summary><span>Ямар төлбөрийн хэлбэр дэмждэг вэ?</span><span class="faq-mark" aria-hidden="true">+</span></summary>
-        <div class="faq-body"><p>Дотоодын банкны шилжүүлэг. QPay тун удахгүй.</p></div>
+        <div class="faq-body"><p>Bonum-аар дамжуулан QPay, банкны апп эсвэл картаар онлайнаар төлнө. Төлбөр автоматаар баталгаажна.</p></div>
       </details>
       <details class="faq-item">
         <summary><span>Та нар миний нууц үгийг авах уу?</span><span class="faq-mark" aria-hidden="true">+</span></summary>
@@ -89,8 +89,8 @@
         <div class="faq-body"><p>Төлбөр баталгаажмагц автоматаар хүргэгдэнэ — ихэнхдээ хэдхэн минут.</p></div>
       </details>
       <details class="faq-item">
-        <summary><span>Гүйлгээний утгаа бичихээ мартвал яах вэ?</span><span class="faq-mark" aria-hidden="true">+</span></summary>
-        <div class="faq-body"><p>Гүйлгээний утга нь төлбөрийг захиалгатай тааруулдаг тул заавал шаардлагатай. Мартсан бол Захиалгууд хэсгээсээ захиалгаа нээж, баримтаа хавсаргаад бидэнд мэдэгдээрэй.</p></div>
+        <summary><span>Төлбөрөө дуусгаагүй бол яах вэ?</span><span class="faq-mark" aria-hidden="true">+</span></summary>
+        <div class="faq-body"><p>Захиалгууд хэсгээсээ захиалгаа нээгээд «Төлөх» товчийг дахин дарна уу. Төлсөн мөртлөө захиалга шинэчлэгдээгүй бол захиалгын кодоо бидэнд илгээгээрэй.</p></div>
       </details>
       <details class="faq-item">
         <summary><span>Холболтоо салгаж болох уу?</span><span class="faq-mark" aria-hidden="true">+</span></summary>
@@ -111,7 +111,7 @@
         </article>
         <article class="card">
           <h3 class="card-title">Монгол төгрөгөөр</h3>
-          <p>Дотоодын банкны шилжүүлгээр. Гадаад карт, валют хөрвүүлэлт шаардахгүй.</p>
+          <p>QPay, банкны апп эсвэл картаар. Гадаад карт, валют хөрвүүлэлт шаардахгүй.</p>
         </article>
       </div>
     </section>
@@ -145,16 +145,17 @@
 
     <button class="mm-auth-btn" id="auth-start" type="button">Roblox-оор нэвтрэх</button>
 
-    <div class="mm-auth-methods" id="auth-methods" hidden>
-      <a class="mm-auth-btn" id="oauth-link" href="#" target="_blank" rel="noopener noreferrer">Roblox дээр нээх ↗</a>
-      <details class="mm-qr" id="qr-fallback">
-        <summary>Өөр төхөөрөмжөөс нэвтрэх</summary>
-        <div class="mm-qr-frame">
-          <img id="qr-image" alt="Roblox OAuth зөвшөөрлийн QR код" hidden>
-          <span>Кодыг өөр төхөөрөмжийн камераар уншуулна уу.</span>
-        </div>
-      </details>
-    </div>
+    <p class="mm-auth-hint">Roblox-ийн хуудас нээгдэнэ. «Зөвшөөрөх» дармагц энд автоматаар буцна.</p>
+
+    <!-- For a computer whose Roblox login is on the phone. Hidden on touch
+         screens: a phone cannot scan its own screen. -->
+    <details class="mm-qr" id="qr-fallback">
+      <summary>Компьютер дээр үү? Утсаараа QR уншуулах</summary>
+      <div class="mm-qr-frame">
+        <img id="qr-image" alt="Roblox OAuth зөвшөөрлийн QR код" hidden>
+        <span>Утасныхаа камераар уншуулаад Roblox дээр зөвшөөрнө үү.</span>
+      </div>
+    </details>
 
     <p class="mm-note" id="auth-note" role="status" aria-live="polite" hidden></p>
   </dialog>

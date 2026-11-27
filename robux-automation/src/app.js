@@ -27,7 +27,14 @@ const PORT = app.get('port') || process.env.PORT || 3003;
 
 const isProduction = process.env.NODE_ENV === 'production';
 const PUBLIC_DIR = path.join(__dirname, '../public');
-const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+// How long a login lasts without being used. Rolling (see below), so anyone
+// who visits at least once in this window stays signed in indefinitely.
+// Customers sign in through Roblox on a phone; making them do it again every
+// day was the main complaint, so they get 30 days. Admin logins are cut to 7
+// days at login time (controllers/admin/auth.js) — still rolling, so an admin
+// who works daily never sees the login page, but a forgotten laptop session
+// that can approve payouts does not live for a month.
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 // ---------------------------------------------------------------------------
 // Secrets
@@ -86,8 +93,15 @@ app.use(globalLimiter);
 
 // Explicit ceilings. Every JSON endpoint here takes a handful of fields, so
 // anything larger is either a mistake or an attempt to tie up memory.
-app.use(bodyParser.json({ limit: '64kb' }));
-app.use(bodyParser.urlencoded({ extended: true, limit: '64kb' }));
+//
+// The Bonum webhook is signed over its exact bytes, and re-serialising the
+// parsed object is not guaranteed to reproduce them — so for that one path
+// the raw buffer is kept alongside the parsed body.
+const keepRawBodyForWebhook = (req, res, buffer) => {
+  if (req.originalUrl.split('?')[0] === '/payments/bonum/webhook') req.rawBody = Buffer.from(buffer);
+};
+app.use(bodyParser.json({ limit: '64kb', verify: keepRawBodyForWebhook }));
+app.use(bodyParser.urlencoded({ extended: true, limit: '64kb', verify: keepRawBodyForWebhook }));
 app.use(cookieParser());
 
 // Session configuration with secure settings
@@ -99,8 +113,8 @@ app.use(session({
   // Persistent store: the default MemoryStore leaks expired sessions and
   // drops everyone's login on restart.
   store: new PostgresSessionStore({ ttlMs: SESSION_TTL_MS }),
-  // Slides the expiry on activity, so an admin working through the dashboard
-  // isn't logged out mid-review at the 24-hour mark.
+  // Slides the expiry on activity: every request pushes it back out to the
+  // full window, so only someone who stays away that long has to sign in.
   rolling: true,
   cookie: {
     secure: isProduction, // Only use secure cookies in production

@@ -21,9 +21,14 @@ export async function loadGroupSettings() {
 export async function loadBotStatus() {
   try {
     const data = await request('/admin/bot', undefined, 'Bot-ийн мэдээлэл авч чадсангүй.');
-    $('bot-status').textContent = data.connected
-      ? `Холбогдсон: ${data.username} (ID ${data.robloxId})`
-      : 'Холбогдоогүй байна.';
+    // sessionValid is a live check against Roblox: a saved cookie can stop
+    // working at any time, and this is where an admin should find out —
+    // not from a failed delivery.
+    $('bot-status').textContent = !data.connected
+      ? 'Холбогдоогүй байна.'
+      : data.sessionValid === false
+        ? `⚠ ${data.username}: Roblox нэвтрэлт (cookie) хүчингүй болсон. Доор шинэ cookie оруулна уу.`
+        : `Холбогдсон: ${data.username} (ID ${data.robloxId})`;
     // The server reports whether a secret exists, never what it is.
     $('bot-2fa-status').textContent = data.twoFactorReady
       ? 'Тохируулсан. Roblox 2FA асуувал систем өөрөө хариулна.'

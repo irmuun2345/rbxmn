@@ -2,6 +2,8 @@
 const bcrypt = require('bcrypt');
 const { ACTIONS, recordAdminAction } = require('../../services/audit');
 
+const ADMIN_SESSION_MS = 7 * 24 * 60 * 60 * 1000;
+
 module.exports = {
   // Admin login
   async login(req, res) {
@@ -22,13 +24,26 @@ module.exports = {
         // the admin's browser before they log in would otherwise be holding a
         // valid admin cookie the moment they do. Issuing a brand-new id at
         // the privilege change is what breaks that.
+        // A customer login already in this browser survives the admin one, so
+        // an admin can test the shop as a buyer — including paying on the
+        // Bonum test checkout, which needs both. Carried across the new id.
+        const customer = {};
+        for (const key of ['userId', 'username', 'robloxAccessToken', 'robloxAccessTokenExpiresAt',
+          'robloxRefreshToken', 'authorizedUniverseIds']) {
+          if (req.session[key] !== undefined) customer[key] = req.session[key];
+        }
+
         await new Promise((resolve, reject) => {
           req.session.regenerate((error) => (error ? reject(error) : resolve()));
         });
+        Object.assign(req.session, customer);
 
         // Store admin session
         req.session.adminId = loginResult.adminId;
         req.session.adminUsername = loginResult.username;
+        // Shorter than a customer's 30 days (see SESSION_TTL_MS in app.js),
+        // but rolling like it: daily use keeps the admin signed in.
+        if (req.session.cookie) req.session.cookie.maxAge = ADMIN_SESSION_MS;
 
         // Written before responding, so the cookie the admin receives is
         // already backed by a stored session.
@@ -45,7 +60,8 @@ module.exports = {
           success: true,
           message: 'Admin login successful',
           adminId: loginResult.adminId,
-          username: loginResult.username
+          username: loginResult.username,
+          role: loginResult.role
         });
       } else {
         // Failed attempts are the ones worth having when something goes
@@ -153,14 +169,15 @@ module.exports = {
   // Get admin profile
   async getProfile(req, res) {
     try {
-      const adminId = req.session?.adminId;
-      const username = req.session?.adminUsername;
-      
-      res.json({ 
-        success: true, 
+      // req.admin comes from requireAdminAuth's database read, so the role is
+      // current even if it changed after this session signed in.
+      const admin = req.admin || {};
+      res.json({
+        success: true,
         profile: {
-          adminId: adminId,
-          username: username
+          adminId: admin.id ?? req.session?.adminId,
+          username: admin.username ?? req.session?.adminUsername,
+          role: admin.role || 'admin'
         }
       });
     } catch (error) {

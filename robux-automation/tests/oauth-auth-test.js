@@ -26,6 +26,11 @@ function createResponse() {
     send(body) {
       this.body = body;
       return this;
+    },
+    redirect(status, url) {
+      this.statusCode = status;
+      this.location = url;
+      return this;
     }
   };
 }
@@ -139,6 +144,7 @@ async function testVerifiedCallbackFlow() {
         picture: null,
         accessToken: 'short-lived-token',
         accessTokenExpiresAt: Date.now() + 15 * 60 * 1000,
+        refreshToken: 'long-lived-refresh',
         authorizedUniverseIds: ['3828411582']
       };
     }
@@ -167,14 +173,17 @@ async function testVerifiedCallbackFlow() {
   await controller.handleOAuthCallback({
     query: { state: `${sessionId}.wrong`, code: 'unused' }
   }, badCallbackResponse);
-  assert.equal(badCallbackResponse.statusCode, 400);
+  // No page of our own, ever: a failure goes straight back to the site.
+  assert.equal(badCallbackResponse.statusCode, 303);
+  assert.equal(badCallbackResponse.location, '/?login=failed');
   assert.equal(tokenExchanges, 0);
 
   const callbackResponse = createResponse();
   await controller.handleOAuthCallback({
     query: { state: pendingSession.state, code: 'real-authorization-code' }
   }, callbackResponse);
-  assert.equal(callbackResponse.statusCode, 200);
+  assert.equal(callbackResponse.statusCode, 303);
+  assert.equal(callbackResponse.location, '/app#buy');
   assert.equal(tokenExchanges, 1);
 
   const authenticatedResponse = createResponse();
@@ -190,7 +199,145 @@ async function testVerifiedCallbackFlow() {
   assert.equal(authenticatedResponse.body.canCreatePass, true);
   assert.equal(authenticatedRequest.session.userId, 1);
   assert.equal(authenticatedRequest.session.robloxAccessToken, 'short-lived-token');
+  // Kept so the 15-minute access token can be renewed without a new login.
+  assert.equal(authenticatedRequest.session.robloxRefreshToken, 'long-lived-refresh');
   assert.equal(authenticatedRequest.session.plantedByAttacker, undefined);
+
+  // ---- Same-tab sign-in (phones): the callback signs the browser in itself.
+  const browserSession = createSessionMock();
+  const redirectGen = createResponse();
+  await controller.generateQRCode({
+    protocol: 'http',
+    get: () => 'localhost:3000',
+    query: { mode: 'redirect', next: '/app#orders' },
+    session: browserSession
+  }, redirectGen);
+  const redirectId = redirectGen.body.sessionId;
+  assert.deepEqual(browserSession.oauthReturn, { sessionId: redirectId, next: '/app#orders' });
+  const redirectState = JSON.parse(sessions.get(redirectId).session_data).state;
+
+  // A QR scanned by some *other* browser must not sign that browser in, even
+  // if it happens to hold a marker for a different handshake.
+  const strangerSession = createSessionMock();
+  strangerSession.oauthReturn = { sessionId: 'someone-else', next: '/app' };
+  // (Uses the first handshake's spent state, so it is refused either way; the
+  // point is that nothing is written to the stranger's session.)
+  await controller.handleOAuthCallback({
+    query: { state: pendingSession.state, code: 'x' },
+    session: strangerSession
+  }, createResponse());
+  assert.equal(strangerSession.userId, undefined);
+
+  const redirectCallback = createResponse();
+  redirectCallback.redirect = function redirect(status, url) {
+    this.statusCode = status;
+    this.location = url;
+    return this;
+  };
+  browserSession.plantedByAttacker = 'should-not-survive';
+  await controller.handleOAuthCallback({
+    query: { state: redirectState, code: 'second-code' },
+    session: browserSession
+  }, redirectCallback);
+  assert.equal(redirectCallback.statusCode, 303);
+  assert.equal(redirectCallback.location, '/app#orders');
+  assert.equal(browserSession.userId, 1);
+  assert.equal(browserSession.robloxAccessToken, 'short-lived-token');
+  assert.equal(browserSession.plantedByAttacker, undefined);
+  assert.equal(browserSession.oauthReturn, undefined);
+  // Spent: the id cannot be replayed through the poll by anyone else.
+  const replay = createResponse();
+  await controller.checkAuthStatus({ params: { sessionId: redirectId }, session: createSessionMock() }, replay);
+  assert.equal(replay.statusCode, 410);
+
+  const withRedirect = (response) => {
+    response.redirect = function redirect(status, url) {
+      this.statusCode = status;
+      this.location = url;
+      return this;
+    };
+    return response;
+  };
+
+  // ---- Callback lands on a different host of ours than the login began on
+  // (ROBLOX_OAUTH_REDIRECT_URI pointing at *.vercel.app while the shop is on
+  // rbx.mn). It must bounce to the starting host with code and state intact.
+  const hopSession = createSessionMock();
+  const hopGen = createResponse();
+  await controller.generateQRCode({
+    protocol: 'https', get: () => 'rbx.mn',
+    query: { mode: 'redirect', next: '/app#buy' }, session: hopSession
+  }, hopGen);
+  const hopState = JSON.parse(sessions.get(hopGen.body.sessionId).session_data).state;
+  const hopResponse = withRedirect(createResponse());
+  await controller.handleOAuthCallback({
+    protocol: 'https', get: () => 'rbxmn-bioo.vercel.app',
+    query: { state: hopState, code: 'hop-code' }, session: createSessionMock()
+  }, hopResponse);
+  assert.equal(hopResponse.statusCode, 303);
+  const hopUrl = new URL(hopResponse.location);
+  assert.equal(hopUrl.origin, 'https://rbx.mn');
+  assert.equal(hopUrl.pathname, '/auth/roblox/callback');
+  assert.equal(hopUrl.searchParams.get('state'), hopState);
+  assert.equal(hopUrl.searchParams.get('code'), 'hop-code');
+  assert.equal(hopUrl.searchParams.get('hop'), '1');
+  const exchangesBeforeHop = tokenExchanges;
+  // ...and on rbx.mn, with the visitor's own cookie, it signs them in.
+  const landed = withRedirect(createResponse());
+  await controller.handleOAuthCallback({
+    protocol: 'https', get: () => 'rbx.mn',
+    query: Object.fromEntries(hopUrl.searchParams), session: hopSession
+  }, landed);
+  assert.equal(landed.statusCode, 303);
+  assert.equal(landed.location, '/app#buy');
+  assert.equal(hopSession.userId, 1);
+  assert.equal(tokenExchanges, exchangesBeforeHop + 1);
+
+  // ---- QR scanned on a phone: the phone is signed in and sent to the shop
+  // (no dead-end page), and the screen that showed the QR still gets in.
+  const qrGen = createResponse();
+  await controller.generateQRCode({ protocol: 'https', get: () => 'rbx.mn', query: {}, session: createSessionMock() }, qrGen);
+  const qrId = qrGen.body.sessionId;
+  const qrState = JSON.parse(sessions.get(qrId).session_data).state;
+  const phoneSession = createSessionMock();
+  const phoneResponse = withRedirect(createResponse());
+  await controller.handleOAuthCallback({
+    protocol: 'https', get: () => 'rbx.mn', query: { state: qrState, code: 'qr-code' }, session: phoneSession
+  }, phoneResponse);
+  assert.equal(phoneResponse.statusCode, 303);
+  assert.equal(phoneResponse.location, '/app#buy');
+  assert.equal(phoneSession.userId, 1);
+  const desktop = createResponse();
+  const desktopRequest = { params: { sessionId: qrId }, session: createSessionMock() };
+  await controller.checkAuthStatus(desktopRequest, desktop);
+  assert.equal(desktop.body.status, 'authenticated');
+  assert.equal(desktopRequest.session.userId, 1);
+
+  // ---- An admin signing in as a customer in the same browser keeps the
+  // dashboard login (needed to pay on the Bonum test checkout).
+  const adminBrowser = createSessionMock();
+  adminBrowser.adminId = 3;
+  adminBrowser.adminUsername = 'admin';
+  const adminGen = createResponse();
+  await controller.generateQRCode({
+    protocol: 'https', get: () => 'rbx.mn', query: { mode: 'redirect', next: '/app#buy' }, session: adminBrowser
+  }, adminGen);
+  const adminState = JSON.parse(sessions.get(adminGen.body.sessionId).session_data).state;
+  await controller.handleOAuthCallback({
+    protocol: 'https', get: () => 'rbx.mn', query: { state: adminState, code: 'admin-code' }, session: adminBrowser
+  }, createResponse());
+  assert.equal(adminBrowser.userId, 1, 'signed in as the customer');
+  assert.equal(adminBrowser.adminId, 3, 'and still the admin');
+
+  // Open redirects are refused: anything that is not a plain local path
+  // falls back to the workspace.
+  for (const next of ['//evil.example', '/\\evil.example', 'https://evil.example', '/app"><script>']) {
+    const s = createSessionMock();
+    await controller.generateQRCode({
+      protocol: 'http', get: () => 'localhost:3000', query: { mode: 'redirect', next }, session: s
+    }, createResponse());
+    assert.equal(s.oauthReturn.next, '/app#buy', `refused ${next}`);
+  }
 }
 
 async function testRealGamePassOrder() {
@@ -400,7 +547,10 @@ async function runGamePassOrderChecks() {
   };
   const notReadyCases = [
     [{ visibility: 'PRIVATE', ageRating: 'AGE_RATING_17_PLUS' }, ['public']],
-    [{ visibility: 'PRIVATE', ageRating: 'AGE_RATING_UNSPECIFIED' }, ['public']]
+    [{ visibility: 'PRIVATE', ageRating: 'AGE_RATING_UNSPECIFIED' }, ['public', 'age']],
+    // Public but rated too young: a pass on it cannot be bought from the Store tab.
+    [{ visibility: 'PUBLIC', ageRating: 'AGE_RATING_13_PLUS' }, ['age']],
+    [{ visibility: 'PUBLIC', ageRating: 'AGE_RATING_UNSPECIFIED' }, ['age']]
   ];
   for (const [universe, missing] of notReadyCases) {
     universeState = universe;
@@ -421,16 +571,30 @@ async function runGamePassOrderChecks() {
   assert.equal(unknown.statusCode, 502);
   assert.equal(apiRequest, null);
 
-  // Public is enough — a low or missing age rating no longer blocks.
-  universeState = { visibility: 'PUBLIC', ageRating: 'AGE_RATING_13_PLUS' };
-  const thirteen = createResponse();
-  await controller.createGamePass({ body: { packageId: 3 }, session: readySession }, thirteen);
-  assert.equal(thirteen.statusCode, 200);
-
+  // Public and 16+ (or older) is ready.
   universeState = { visibility: 'PUBLIC', ageRating: 'AGE_RATING_16_PLUS' };
   const sixteen = createResponse();
   await controller.createGamePass({ body: { packageId: 3 }, session: readySession }, sixteen);
   assert.equal(sixteen.statusCode, 200);
+
+  // Open Cloud sometimes returns no readable ageRating for a game that IS
+  // rated (seen live 2026-11-18). The game-page rating fills the gap...
+  universeState = { visibility: 'PUBLIC' };
+  oauth.getAgeRecommendation = async () => 17;
+  const fromGamePage = createResponse();
+  await controller.createGamePass({ body: { packageId: 3 }, session: readySession }, fromGamePage);
+  assert.equal(fromGamePage.statusCode, 200, 'rated 17+ on the game page counts');
+  // ...and still refuses a game the page says is too young, or unrated.
+  oauth.getAgeRecommendation = async () => 13;
+  const tooYoung = createResponse();
+  await controller.createGamePass({ body: { packageId: 3 }, session: readySession }, tooYoung);
+  assert.equal(tooYoung.statusCode, 409);
+  oauth.getAgeRecommendation = async () => null;
+  const unrated = createResponse();
+  await controller.createGamePass({ body: { packageId: 3 }, session: readySession }, unrated);
+  assert.equal(unrated.statusCode, 409);
+  delete oauth.getAgeRecommendation;
+  universeState = { visibility: 'PUBLIC', ageRating: 'AGE_RATING_16_PLUS' };
 
   // The readiness endpoint only ever looks up universes this session holds.
   const readinessResponse = createResponse();
@@ -578,6 +742,20 @@ async function testAdminPaymentGate() {
       callback(null, { changes: id === 3 ? 1 : 0 });
     }
   };
+  // Ownership is the bot's own inventory, read with the bot's login. It must
+  // be the bot that pays — asserted here so a check against some other
+  // account cannot creep back in.
+  // The purchase first confirms the bot's saved login still works.
+  RobloxGroup.getAuthenticatedBotUser = async (cookie) => {
+    assert.equal(cookie, 'bot-cookie');
+    return { robloxId: '123456789', username: 'bot' };
+  };
+  RobloxGroup.botOwnsGamePass = async (cookie, botRobloxId, gamePassId) => {
+    assert.equal(cookie, 'bot-cookie');
+    assert.equal(botRobloxId, '123456789');
+    assert.equal(gamePassId, '987654321');
+    return sellerOwnsPass;
+  };
   const controller = new AdminController(
     dbHelpers,
     async (username, password) => ({
@@ -640,8 +818,10 @@ async function testAdminPaymentGate() {
   assert.equal(status, ORDER_STATUS.FULFILLMENT_PENDING);
   assert.equal(purchaseCalls.length, 0);
 
-  // A pass the seller already holds is completed without spending anything.
+  // A pass the bot already holds is completed without spending anything.
   // An admin who bought it by hand must not be charged for it twice.
+  // Ownership is asked with the bot's own login, so a bot has to exist.
+  sellerBot = { cookie: 'bot-cookie', totp_secret: 'bot-seed', roblox_id: 123456789 };
   sellerOwnsPass = true;
   const purchase = createResponse();
   await controller.markOrderPurchased({ params: { id: '41' }, ...adminSession }, purchase);
@@ -663,7 +843,7 @@ async function testAdminPaymentGate() {
   // retry after a fixed configuration actually is.
   status = ORDER_STATUS.FULFILLMENT_PENDING;
   sellerOwnsPass = false;
-  sellerBot = { cookie: 'bot-cookie', totp_secret: 'bot-seed' };
+  sellerBot = { cookie: 'bot-cookie', totp_secret: 'bot-seed', roblox_id: 123456789 };
   // The fixture is being replayed through a delivery it has already made
   // once, so the referral recorder starts fresh: the assertion at the end is
   // about how many credits one completion produces, not how many completions
@@ -686,18 +866,33 @@ async function testAdminPaymentGate() {
   // The charge is aimed by the order, not by whatever the listing claims:
   // price and seller both travel with it so Roblox refuses a listing that
   // moved after the order was priced.
-  assert.deepEqual(purchaseCalls[0], {
+  // The website's own purchase call: by the pass's product id (from
+  // product-info), at the order's price, with a key that is the same for the
+  // same order every time (so a repeated "deliver" cannot buy twice).
+  const { idempotencyKey, ...rest } = purchaseCalls[0];
+  assert.deepEqual(rest, {
+    gamePassId: '987654321',
     productId: 24680,
     expectedPrice: 143,
-    expectedSellerId: 555000111,
     cookie: 'bot-cookie',
     totpSecret: 'bot-seed'
   });
+  assert.match(idempotencyKey, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/);
+  const sameOrderKey = idempotencyKey;
 
   // Referral commission is credited from the COMPLETED transition, so it
   // fires exactly once — on the delivery, not on the approval, and not again
   // on the replay attempt above.
   assert.deepEqual(referralCreditCalls, [41]);
+
+  // The same order delivered again (as a retry after an unclear outcome
+  // would) sends Roblox the same idempotency key, so Roblox can refuse to
+  // charge twice.
+  status = ORDER_STATUS.FULFILLMENT_PENDING;
+  sellerOwnsPass = false;
+  await controller.markOrderPurchased({ params: { id: '41' }, ...adminSession }, createResponse());
+  assert.equal(purchaseCalls.length, 2);
+  assert.equal(purchaseCalls[1].idempotencyKey, sameOrderKey);
 }
 
 (async () => {

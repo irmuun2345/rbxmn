@@ -186,9 +186,24 @@ module.exports = {
         this.dbHelpers.getActiveSellerBot((error, row) => (error ? reject(error) : resolve(row)));
       });
 
+      // Asked live, every time the dashboard loads: a saved cookie can die at
+      // any moment (logged out in the browser it was copied from, Roblox
+      // ending the session), and the first anyone used to hear of it was a
+      // failed delivery. null = could not tell (Roblox unreachable).
+      let sessionValid = null;
+      if (bot?.cookie) {
+        try {
+          await RobloxGroup.getAuthenticatedBotUser(bot.cookie);
+          sessionValid = true;
+        } catch (error) {
+          if (error.response?.status === 401) sessionValid = false;
+        }
+      }
+
       res.json({
         success: true,
         connected: Boolean(bot),
+        sessionValid,
         username: bot?.username || null,
         robloxId: bot?.roblox_id || null,
         // Whether a challenge can be answered without a human. Never the

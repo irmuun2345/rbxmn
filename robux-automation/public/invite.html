@@ -154,16 +154,17 @@
 
     <button class="mm-auth-btn" id="auth-start" type="button">Roblox-оор нэвтрэх</button>
 
-    <div class="mm-auth-methods" id="auth-methods" hidden>
-      <a class="mm-auth-btn" id="oauth-link" href="#" target="_blank" rel="noopener noreferrer">Roblox дээр нээх ↗</a>
-      <details class="mm-qr" id="qr-fallback">
-        <summary>Өөр төхөөрөмжөөс нэвтрэх</summary>
-        <div class="mm-qr-frame">
-          <img id="qr-image" alt="Roblox OAuth зөвшөөрлийн QR код" hidden>
-          <span>Кодыг өөр төхөөрөмжийн камераар уншуулна уу.</span>
-        </div>
-      </details>
-    </div>
+    <p class="mm-auth-hint">Roblox-ийн хуудас нээгдэнэ. «Зөвшөөрөх» дармагц энд автоматаар буцна.</p>
+
+    <!-- For a computer whose Roblox login is on the phone. Hidden on touch
+         screens: a phone cannot scan its own screen. -->
+    <details class="mm-qr" id="qr-fallback">
+      <summary>Компьютер дээр үү? Утсаараа QR уншуулах</summary>
+      <div class="mm-qr-frame">
+        <img id="qr-image" alt="Roblox OAuth зөвшөөрлийн QR код" hidden>
+        <span>Утасныхаа камераар уншуулаад Roblox дээр зөвшөөрнө үү.</span>
+      </div>
+    </details>
 
     <p class="mm-note" id="auth-note" role="status" aria-live="polite" hidden></p>
   </dialog>

@@ -1,10 +1,9 @@
 // Whether a buyer's experience can carry a Game Pass that we are able to buy.
 //
-// A pass is only purchasable from outside its experience when that experience
-// is public. That is the only requirement checked; the age rating is read and
-// reported for information but does not block an order. The buyer makes the
-// experience public on Creator Dashboard and we verify it here, from Roblox,
-// every time.
+// A pass can only be bought from its experience's Store tab when that
+// experience is public AND age-rated 16+ (confirmed by hand, 2026-11-18).
+// Both are required. The buyer sets them on Creator Dashboard and we verify
+// here, from Roblox, every time.
 //
 // That verification is the gate, not the storefront's checklist. A pass created
 // on a private or under-rated experience is a paid order nobody can deliver,
@@ -31,10 +30,13 @@ function parseAgeRating(value) {
 }
 
 // universe: the raw Open Cloud Universe resource.
-function evaluateReadiness(universe) {
+// fallbackMinimumAge: the rating from the public game-page endpoint, used
+// when the universe resource carries no readable ageRating.
+function evaluateReadiness(universe, { fallbackMinimumAge = null } = {}) {
   const requiredAge = requiredMinimumAge();
   const isPublic = String(universe?.visibility || '').toUpperCase() === 'PUBLIC';
-  const minimumAge = parseAgeRating(universe?.ageRating);
+  const parsed = parseAgeRating(universe?.ageRating);
+  const minimumAge = parsed !== null ? parsed : fallbackMinimumAge;
   const rated = minimumAge !== null;
   const ageOk = rated && minimumAge >= requiredAge;
 
@@ -45,10 +47,8 @@ function evaluateReadiness(universe) {
     minimumAge,
     requiredAge,
     ageOk,
-    // Only visibility gates an order. The age rating is still read and
-    // reported, but is no longer required.
-    missing: [!isPublic && 'public'].filter(Boolean),
-    ready: isPublic
+    missing: [!isPublic && 'public', !ageOk && 'age'].filter(Boolean),
+    ready: isPublic && ageOk
   };
 }
 
@@ -56,7 +56,12 @@ function evaluateReadiness(universe) {
 // the delivery route.
 function readinessMessage(readiness) {
   if (readiness.ready) return null;
-  return 'Захиалга үүсгэхийн өмнө Creator Dashboard → Manage Audience дээр тоглоомоо Public болгох хэрэгтэй.';
+  const steps = [];
+  if (readiness.missing.includes('public')) steps.push('Manage Audience дээр Public болгох');
+  if (readiness.missing.includes('age')) {
+    steps.push(`насны үнэлгээг (Maturity & Compliance асуулга) ${readiness.requiredAge}+ болгох`);
+  }
+  return `Захиалга үүсгэхийн өмнө Creator Dashboard дээр тоглоомоо ${steps.join(', мөн ')} хэрэгтэй.`;
 }
 
 module.exports = {

@@ -1,5 +1,5 @@
-// Placing an order and following it to delivery: the payment panel, the
-// receipt upload, and the status poll that drives the stepper.
+// Placing an order and following it to delivery: the payment panel (Bonum
+// checkout — the only way to pay) and the status poll that drives the stepper.
 //
 // The status vocabulary this reads from lives in order-status-view.js, which
 // the history list shares — see the note at the top of that file.
@@ -8,12 +8,19 @@ import { $, showResult, setLoading } from '../common/dom.js';
 import { request, jsonBody } from '../common/api.js';
 import { formatMnt, formatNumber } from '../common/format.js';
 import { state } from './state.js';
-import { orderBlockedReason, loadExperienceReadiness } from './fulfilment.js';
+import { orderBlockedReason, loadExperienceReadiness, loadFulfillmentRoute } from './fulfilment.js';
 import { loadProfile, renderLevel } from './profile.js';
-import { renderBankAccounts } from './bank-accounts.js';
-import { statusView, CAN_UPLOAD_RECEIPT } from './order-status-view.js';
+import { statusView } from './order-status-view.js';
 import { selectTab } from './tabs.js';
 import { reserveMessengerTab, renderMessengerHandoff, messengerLink, messengerText } from './messenger.js';
+import { setOnlinePayVisible, initOnlinePayButton } from './online-pay.js';
+import { checkGroupInvite, hideGroupInvite, initGroupInvite } from './group-invite.js';
+
+// Payment is offered for exactly the statuses the server's
+// /orders/:id/bonum-invoice accepts. Not while a payment is already being
+// processed (or an older bank receipt is in review): that would be paying
+// twice.
+const CAN_PAY_ONLINE = ['awaiting_payment', 'payment_rejected'];
 
 // Set by main.js once orders.js is initialised. A plain import would be a
 // cycle — orders.js already imports resumeOrder from here — and this module
@@ -38,12 +45,6 @@ function setStepper(stepNumber) {
   });
 }
 
-// The upload box is only useful while the buyer still owes us a receipt.
-function setReceiptUploadVisible(visible) {
-  const box = $('receipt-upload');
-  if (box) box.hidden = !visible;
-}
-
 // Event and referral bonuses are separate promises, so both are named rather
 // than merged into one opaque "+15%".
 function renderBonusNote(data) {
@@ -65,7 +66,6 @@ function renderBonusNote(data) {
 function showPaymentPanel(data) {
   $('create-form').hidden = true;
   state.orderId = data.orderId;
-  renderBankAccounts($('bank-list'), data.banks, 'bank');
   $('payment-reference').textContent = data.paymentReference;
   $('payment-amount').textContent = formatMnt(data.amountMnt);
 
@@ -83,30 +83,27 @@ function showPaymentPanel(data) {
   });
 
   setStepper(view.step);
-  // A resumed order may already be past the upload stage.
-  setReceiptUploadVisible(CAN_UPLOAD_RECEIPT.includes(data.status || 'awaiting_payment'));
-  $('receipt-result').hidden = true;
+  // A resumed order may already be paid.
+  setOnlinePayVisible('', CAN_PAY_ONLINE.includes(data.status || 'awaiting_payment'));
   $('payment-result').hidden = true;
   $('payment-panel').hidden = false;
   $('payment-panel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  // Not in the group yet? Ask now — the 14-day clock is the slow part.
+  checkGroupInvite();
   pollPaymentStatus(data.orderId, data.status || 'awaiting_payment');
 }
 
 /**
  * Reopens an order the buyer left unfinished, straight into the panel it was
- * abandoned from. The bank list is refetched rather than remembered: an admin
- * may have changed which accounts are live since the order was placed, and
- * paying into a retired account is the one mistake this flow cannot undo.
+ * abandoned from.
  *
  * @param {object} row a game_passes row as /profile returns it
  */
 export async function resumeOrder(row) {
   selectTab('buy');
   try {
-    const { accounts } = await request('/bank-account');
     showPaymentPanel({
       orderId: row.id,
-      banks: accounts,
       paymentReference: row.payment_reference,
       deliveryMethod: row.delivery_method,
       amountMnt: row.amount_mnt,
@@ -133,19 +130,19 @@ async function pollPaymentStatus(orderId, lastStatus) {
       $('payment-status').className = `badge ${view.badge}`;
       $('payment-status').textContent = view.label;
       setStepper(view.step);
-      setReceiptUploadVisible(CAN_UPLOAD_RECEIPT.includes(status));
+      setOnlinePayVisible('', CAN_PAY_ONLINE.includes(status));
       // The history list is showing this same order; it must not still be
       // claiming the old status while the panel above it shows the new one.
       refreshHistory();
 
       if (status === 'payment_rejected') {
-        // A rejection isn't the end — the buyer can send a corrected receipt
-        // against the same order, so keep the upload open.
+        // A rejection isn't the end — the buyer can pay again against the
+        // same order, so the pay button stays.
         showResult(
           $('payment-result'),
           order?.rejection_reason
-            ? `Төлбөр татгалзсан: ${order.rejection_reason}. Зөв баримтаа дахин илгээнэ үү.`
-            : 'Төлбөр татгалзсан. Зөв баримтаа дахин илгээнэ үү.',
+            ? `Төлбөр татгалзсан: ${order.rejection_reason}. Дахин төлнө үү.`
+            : 'Төлбөр татгалзсан. Дахин төлнө үү.',
           true
         );
       } else if (view.note) {
@@ -174,59 +171,12 @@ export function resetOrderPanel() {
   $('create-form').hidden = false;
   $('payment-panel').hidden = true;
   $('create-result').hidden = true;
-}
-
-function initReceiptUpload() {
-  // The native input is visually hidden behind a styled label, so the chosen
-  // filename has to be echoed back — otherwise there is no confirmation that
-  // the pick registered at all.
-  $('receipt-file').addEventListener('change', (event) => {
-    const file = event.target.files && event.target.files[0];
-    $('receipt-file-name').textContent = file ? file.name : 'Файл сонгоогүй байна';
-  });
-
-  $('receipt-submit').addEventListener('click', async () => {
-    const button = $('receipt-submit');
-    const input = $('receipt-file');
-    const file = input.files && input.files[0];
-
-    if (!state.orderId) {
-      showResult($('receipt-result'), 'Идэвхтэй захиалга олдсонгүй.', true);
-      return;
-    }
-    if (!file) {
-      showResult($('receipt-result'), 'Баримтын файлаа сонгоно уу.', true);
-      return;
-    }
-
-    setLoading(button, true, 'Илгээж байна…');
-    try {
-      const body = new FormData();
-      body.append('receipt', file);
-      // No Content-Type header here on purpose — the browser has to set the
-      // multipart boundary itself, so jsonBody() must not be used.
-      const data = await request(
-        `/orders/${state.orderId}/receipt`,
-        { method: 'POST', body },
-        'Баримт илгээгдсэнгүй.'
-      );
-
-      showResult($('receipt-result'), data.message);
-      input.value = '';
-      $('receipt-file-name').textContent = 'Файл сонгоогүй байна';
-      setReceiptUploadVisible(false);
-      refreshHistory();
-      pollPaymentStatus(state.orderId, 'awaiting_payment');
-    } catch (error) {
-      showResult($('receipt-result'), error.message, true);
-    } finally {
-      setLoading(button, false);
-    }
-  });
+  hideGroupInvite();
 }
 
 export function initOrder() {
-  initReceiptUpload();
+  initOnlinePayButton('', () => (state.orderId ? `/orders/${state.orderId}/bonum-invoice` : null));
+  initGroupInvite();
 
   // Leaves the finished order alone in the history and gives the buyer the
   // form back. Without it the only way to place a second order was a reload.
@@ -252,11 +202,14 @@ export function initOrder() {
 
     let url;
     const body = { packageId: state.selectedOrderPackageId };
-    // Taken before the request, while this click still counts as a gesture —
-    // see reserveMessengerTab.
+    // Only the legacy manual route hands off to Messenger. Taken before the
+    // request, while this click still counts as a gesture — see
+    // reserveMessengerTab.
     const messengerTab = state.method === 'manual' ? reserveMessengerTab() : null;
     if (state.method === 'group') {
       url = '/create-group-order';
+    } else if (state.method === 'robux_send') {
+      url = '/create-robux-send-order';
     } else if (state.method === 'manual') {
       url = '/create-manual-order';
     } else {
@@ -295,6 +248,8 @@ export function initOrder() {
       // Most likely the experience changed on Roblox since we last looked;
       // redraw the checklist from what Roblox says now.
       if (state.method === 'gamepass') loadExperienceReadiness();
+      // Limits or friendship may have changed since the page loaded.
+      if (state.method === 'robux_send') loadFulfillmentRoute();
     } finally {
       setLoading(button, false);
     }

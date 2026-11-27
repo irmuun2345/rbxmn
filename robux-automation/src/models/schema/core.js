@@ -34,6 +34,21 @@ module.exports = function applyCoreSchema(db) {
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
   )`);
 
+  // Two kinds of dashboard account. An 'owner' can do everything an 'admin'
+  // can, plus create and remove admin accounts. Added by ALTER because the
+  // table predates it; every existing account starts as 'admin' and the
+  // oldest one — the account created at first-run setup — is promoted to
+  // owner, but only while no owner exists, so this never re-promotes anyone
+  // on a later boot.
+  addMissingColumns(db, 'admins', [
+    ['role', "TEXT NOT NULL DEFAULT 'admin'"]
+  ], () => {
+    run(db, 'admins first owner',
+      `UPDATE admins SET role = 'owner'
+       WHERE id = (SELECT MIN(id) FROM admins)
+         AND NOT EXISTS (SELECT 1 FROM admins WHERE role = 'owner')`);
+  });
+
   // The Roblox account the bot operates as. `cookie` is a full Roblox session
   // token, which is why nothing outside src/services ever reads this column
   // and no route returns it.

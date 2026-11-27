@@ -1,6 +1,8 @@
 const { checkEligibility } = require('../services/group-eligibility');
+const { admitUserJoinRequest } = require('../services/group-delivery');
 const { isGamePassRouteEnabled } = require('../services/gamepass-route');
 const { messengerUrl } = require('../services/manual-route');
+const robuxSend = require('../services/robux-send');
 
 // Where a buyer goes when the group payout cannot serve them yet. The Game
 // Pass route while it is open; otherwise the manual Messenger route, which
@@ -75,17 +77,22 @@ class GroupController {
         return res.status(404).json({ success: false, error: 'Хэрэглэгч олдсонгүй.' });
       }
 
+      // A buyer who just pressed "join" on Roblox has a pending request, not a
+      // membership. Accept it now, so the 14-day clock starts this minute
+      // rather than whenever a group order happens to get polled.
+      await admitUserJoinRequest(this.dbHelpers, user, groupId);
+
       const eligibility = await checkEligibility(this.dbHelpers, user, groupId);
 
-      // The id and the URL used to be echoed here unconditionally, to every
-      // signed-in caller, whether or not they had anything to do with them.
-      // The countdown is the only part of this a buyer has a use for.
+      // The URL is only handed to someone who still needs it: a buyer who is
+      // not a member yet and is being asked to join.
       res.json({
         success: true,
         isMember: eligibility.isMember,
         eligible: eligibility.eligible,
         requiredDays: eligibility.requiredDays,
-        daysRemaining: eligibility.daysRemaining
+        daysRemaining: eligibility.daysRemaining,
+        groupUrl: eligibility.isMember ? null : `https://www.roblox.com/communities/${groupId}`
       });
     } catch (error) {
       console.error('Get group membership error:', error);
@@ -96,13 +103,76 @@ class GroupController {
     }
   }
 
-  // GET /order/eligibility — which fulfillment route this buyer gets, decided
-  // here rather than by the client.
+  hasCompletedOrder(userId) {
+    return new Promise((resolve, reject) => {
+      this.dbHelpers.hasCompletedOrder(userId, (error, found) => (error ? reject(error) : resolve(found)));
+    });
+  }
+
+  // The three named methods the storefront offers, and what each needs.
   //
-  // Route B (group payout) whenever the membership clock has matured, because
-  // it costs us nothing extra and needs no work from the buyer. Route A
-  // (Gamepass) otherwise — it works on day one, at the price of Roblox's
-  // marketplace cut and the buyer having to own an experience.
+  //   gamepass  — Хүлээлттэй цэнэглэлт
+  //   group     — Шуурхай цэнэглэлт: only shown to returning buyers (≥1
+  //               completed order), locked with a countdown until the group
+  //               membership clock matures
+  //   robuxSend — Robux Send: bot sends to a friend, capped
+  //
+  // Robux Send's friend check is not done here (it costs a Roblox call per
+  // page load); the client asks /robux-send/status when the buyer picks it.
+  async describeMethods(req, user) {
+    const gamepass = this.describeGamepassAvailability(req);
+
+    const [returning, groupId, usage, bot] = await Promise.all([
+      this.hasCompletedOrder(user.id),
+      this.getSettingValue('group_id'),
+      robuxSend.getUsage(this.dbHelpers, user.id),
+      new Promise((resolve, reject) => {
+        this.dbHelpers.getActiveSellerBot((error, row) => (error ? reject(error) : resolve(row)));
+      })
+    ]);
+
+    let group = { visible: false };
+    let eligibility = null;
+    if (returning && groupId) {
+      try {
+        await admitUserJoinRequest(this.dbHelpers, user, groupId);
+        eligibility = await checkEligibility(this.dbHelpers, user, groupId);
+        group = {
+          visible: true,
+          eligible: eligibility.eligible,
+          isMember: eligibility.isMember,
+          requiredDays: eligibility.requiredDays,
+          daysRemaining: eligibility.daysRemaining,
+          groupUrl: `https://www.roblox.com/groups/${groupId}`
+        };
+      } catch (error) {
+        console.error('Group eligibility check failed:', error.message);
+        group = { visible: true, eligible: false, error: true, groupUrl: `https://www.roblox.com/groups/${groupId}` };
+      }
+    }
+
+    return {
+      eligibility,
+      methods: {
+        gamepass: { ...gamepass, available: gamepass.available && !gamepass.disabled },
+        group,
+        robuxSend: {
+          available: Boolean(bot?.cookie) && usage.available >= 10,
+          maxPerOrder: usage.limits.maxPerOrder,
+          buyerRemaining: usage.buyerRemaining,
+          orderLimit: usage.available,
+          botProfileUrl: robuxSend.botProfileUrl(bot),
+          botUsername: bot?.username || null
+        }
+      }
+    };
+  }
+
+  // GET /order/eligibility — which fulfillment routes this buyer can use.
+  //
+  // `methods` is what the storefront's picker reads. `route` is the old
+  // single-route answer, kept for anything that still reads it: group when
+  // Шуурхай is open, otherwise Robux Send if possible, otherwise gamepass.
   async getFulfillmentRoute(req, res) {
     try {
       const user = await this.getUser(req.session.userId);
@@ -110,58 +180,35 @@ class GroupController {
         return res.status(404).json({ success: false, error: 'Хэрэглэгч олдсонгүй.' });
       }
 
-      // The Gamepass route needs an experience the buyer granted us write
-      // access to during OAuth. Plenty of buyers own none, and for them the
-      // route simply does not exist — the client has to know that up front so
-      // it can say why instead of rendering a button that cannot work.
-      const gamepass = this.describeGamepassAvailability(req);
+      const { methods } = await this.describeMethods(req, user);
+      const route = methods.group.visible && methods.group.eligible
+        ? 'group'
+        : methods.robuxSend.available
+          ? 'robux_send'
+          : fallbackRoute();
 
-      const groupId = await this.getSettingValue('group_id');
-      if (!groupId) {
-        // No group configured at all, so the group payout is not an option.
-        return res.json({
-          success: true,
-          route: fallbackRoute(),
-          messengerUrl: messengerUrl(),
-          reason: 'group_not_configured',
-          setup: null,
-          gamepass
-        });
-      }
-
-      const eligibility = await checkEligibility(this.dbHelpers, user, groupId);
-
-      // The whole eligibility record used to be handed to the browser under a
-      // `group` key — id, URL, join date, how we learned the join date — on
-      // every page load, for every buyer, member or not. All the client can
-      // actually do with any of it is open the join page once, and only
-      // someone who is not a member yet needs even that. So that is the only
-      // case in which a URL is sent, and nothing else about the group ever is.
       res.json({
         success: true,
-        route: eligibility.eligible ? 'group' : fallbackRoute(),
-        // Also sent to group-eligible buyers: an older manual order of theirs
-        // can still be reopened from the history.
+        route,
+        methods,
+        // Messenger is the help desk now, not a delivery route.
+        supportUrl: messengerUrl(),
         messengerUrl: messengerUrl(),
-        reason: eligibility.eligible ? 'eligible_for_group' : eligibility.reason,
-        setup: eligibility.isMember
-          ? null
-          : { url: `https://www.roblox.com/groups/${groupId}` },
-        gamepass
+        gamepass: methods.gamepass
       });
     } catch (error) {
       console.error('Get fulfillment route error:', error);
-      // A Roblox outage shouldn't block ordering — fall back to a route
-      // that does not need Roblox to answer.
       res.json({
         success: true,
         route: fallbackRoute(),
+        methods: null,
+        supportUrl: messengerUrl(),
         messengerUrl: messengerUrl(),
-        reason: 'eligibility_check_failed',
-        setup: null
+        reason: 'eligibility_check_failed'
       });
     }
   }
+
 }
 
 module.exports = GroupController;

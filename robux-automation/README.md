@@ -44,7 +44,9 @@ node src/utils/setup-admin.js admin "хамгийн-багадаа-12-тэмдэ
 | `ROBLOX_OAUTH_REDIRECT_URI` | Яг `<домэйн>/auth/roblox/callback` байна |
 | `ROBLOX_OPEN_CLOUD_API_KEY` | Seller-ийн Game Pass эзэмшлийг шалгах Inventory API |
 | `ROBLOX_SELLER_USER_ID` | Seller аккаунтын Roblox user ID |
-| `QPAY_USERNAME` / `_PASSWORD` / `_INVOICE_CODE` | Автомат төлбөр баталгаажуулалт. Хоосон бол гар аргын банкны урсгал үлдэнэ |
+| `BONUM_APP_SECRET` / `_TERMINAL_ID` / `_CHECKSUM_KEY` | Bonum онлайн төлбөр (QPay, банкны апп, карт) — **төлөх цорын ганц арга**. Webhook-оор автоматаар баталгаажна. Webhook URL `https://<домэйн>/payments/bonum/webhook`-ийг Bonum-д бүртгүүлнэ. Хоосон бол худалдан авагч төлж чадахгүй |
+| `BONUM_MOCK` | `1` = Bonum-ын түлхүүр ирэх хүртэлх туршилтын горим: «Төлөх» нь сайт доторх хуурамч төлбөрийн хуудас нээж, жинхэнэ webhook-ийн урсгалаар захиалгыг баталгаажуулна. Production дээр зөвхөн нэвтэрсэн админ «төлж» чадна. Жинхэнэ BONUM_* түлхүүр тохируулмагц үл хэрэгсэгдэнэ |
+| `BONUM_BASE_URL` | Анхдагч `https://apis.bonum.mn`. Туршилтад `https://testapi.bonum.mn` |
 | `DATABASE_URL` | Postgres холболтын мөр. **Production дээр заавал**. Хоосон бол PGlite (in-process Postgres) ажиллана — сервер суулгах шаардлагагүй |
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob token. Төлбөрийн баримт хадгална. **Vercel дээр заавал** — хоосон бол `uploads/receipts` рүү бичнэ |
 | `CRON_SECRET` | `/api/cron/group-orders`-ийн нууц үг. **Vercel дээр заавал** — байхгүй бол хүргэлтийн sweep хэзээ ч ажиллахгүй |
@@ -153,7 +155,7 @@ src/
     admin/                 # auth · storefront · group · orders · catalog · support
     admin-controller.js    # Композиц: mixin-үүдийг нэг prototype дээр нэгтгэнэ
     <домэйн>-controller.js
-  services/                # Бизнес логик (Roblox, QPay, үнэ, referral, түвшин)
+  services/                # Бизнес логик (Roblox, Bonum, үнэ, referral, түвшин)
   middleware/              # Аюулгүй байдлын header, rate limit, session store
   models/
     connection.js          # Postgres холболт (нэг л газар). DATABASE_URL / PGlite
@@ -311,7 +313,7 @@ bot 2FA, банкны данс, бэлгийн картын redemption, auth har
 | `GET /order/eligibility` | Энэ хэрэглэгч аль замаар авах вэ |
 | `POST /create-group-order` | Группын payout захиалга |
 | `POST /create-gamepass` | Roblox дээр бодит Game Pass үүсгэнэ |
-| `POST /orders/:id/receipt` | Банкны баримт хавсаргана |
+| `POST /orders/:id/bonum-invoice` | Bonum төлбөрийн хуудасны холбоос буцаана |
 | `POST /gift-cards/redeem` | Бэлгийн карт ашиглана |
 | `GET /admin/orders` | Захиалгын дараалал |
 | `PUT /admin/orders/:id/payment-received` | MNT төлбөрийг баталгаажуулна |

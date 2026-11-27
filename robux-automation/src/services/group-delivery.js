@@ -77,6 +77,34 @@ async function admitPendingJoinRequest(dbHelpers, order, groupId, cookie, totpSe
   return true;
 }
 
+// The same admission, for a buyer with no group order at all — called from
+// the storefront the moment they come back from the group page. The whole
+// point is the clock: Roblox only pays out 14 days after joining, so a first-
+// time buyer admitted today can use Шуурхай two weeks from now, instead of two
+// weeks after they first choose it.
+//
+// Never throws: this rides along on a page load, and a missing bot or a
+// Roblox hiccup must not break the page. Returns whether someone was admitted.
+async function admitUserJoinRequest(dbHelpers, user, groupId) {
+  if (!user?.roblox_id || !groupId) return false;
+  try {
+    const bot = await new Promise((resolve, reject) => {
+      dbHelpers.getActiveSellerBot((error, row) => (error ? reject(error) : resolve(row)));
+    });
+    if (!bot?.cookie) return false;
+    return await admitPendingJoinRequest(
+      dbHelpers,
+      { id: null, user_id: user.id, roblox_id: user.roblox_id },
+      groupId,
+      bot.cookie,
+      bot.totp_secret
+    );
+  } catch (error) {
+    console.warn(`Could not admit join request for user ${user.id}:`, error.message);
+    return false;
+  }
+}
+
 // Shared by the admin "check now" button and the background poller. Walks an
 // order as far towards delivery as it can get today and reports where it
 // stopped; the poller simply calls it again tomorrow. Returns
@@ -213,4 +241,4 @@ async function attemptGroupDelivery(dbHelpers, orderId) {
   return { delivered: true, eligibility };
 }
 
-module.exports = { attemptGroupDelivery, admitPendingJoinRequest };
+module.exports = { attemptGroupDelivery, admitPendingJoinRequest, admitUserJoinRequest };

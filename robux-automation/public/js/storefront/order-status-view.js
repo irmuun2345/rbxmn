@@ -15,17 +15,20 @@ export const ORDER_STATUS_VIEW = {
   },
   awaiting_payment: {
     label: 'Төлбөр хүлээж байна', badge: 'badge-pending', tone: 'pending', step: 2,
-    // The buyer owes us money or a receipt. This is the only kind of row
-    // worth surfacing on the tab as a count.
+    // The buyer still has to pay. This is the only kind of row worth
+    // surfacing on the tab as a count.
     actionable: true
   },
+  // With Bonum an order passes through these two in the same instant the
+  // payment is confirmed; a buyer only sees them on an older order whose
+  // bank-transfer receipt an admin is still checking.
   payment_submitted: {
-    label: 'Баримт илгээгдсэн', badge: 'badge-active', tone: 'active', step: 3,
-    note: 'Баримт хүлээн авлаа. Админ шалгаж байна.'
+    label: 'Төлбөр шалгагдаж байна', badge: 'badge-active', tone: 'active', step: 3,
+    note: 'Төлбөрийг шалгаж байна.'
   },
   under_review: {
     label: 'Шалгаж байна', badge: 'badge-active', tone: 'active', step: 3,
-    note: 'Админ таны баримтыг шалгаж байна.'
+    note: 'Таны төлбөрийг шалгаж байна.'
   },
   payment_approved: {
     label: 'Төлбөр баталгаажсан', badge: 'badge-active', tone: 'active', step: 4,
@@ -97,10 +100,6 @@ export function bucketFor(view, { failed = false } = {}) {
   if (view.terminal) return 'done';
   return 'progress';
 }
-
-// The states in which the buyer still owes us a receipt — and therefore the
-// states in which reopening the order should put the upload box back.
-export const CAN_UPLOAD_RECEIPT = ['awaiting_payment', 'payment_rejected'];
 
 // Anything not finished is still worth watching, so reopening it starts the
 // status poll again.

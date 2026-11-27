@@ -10,11 +10,19 @@ const TICKET_URL = 'https://auth.roblox.com/v1/authentication-ticket';
 const LOGOUT_URL = 'https://auth.roblox.com/v2/logout';
 const TWO_STEP_URL = 'https://twostepverification.roblox.com/v1/users';
 const CHALLENGE_CONTINUE_URL = 'https://apis.roblox.com/challenge/v1/continue';
-const PURCHASE_URL = 'https://economy.roblox.com/v1/purchases/products';
+const GAME_PASS_PURCHASE_URL = 'https://apis.roblox.com/game-passes/v1/game-passes';
 
-// Roblox names the challenge type in a response header. Only one of them can
-// be answered without a human in the room.
+// Roblox names the challenge type in a response header. Two can be answered
+// without a human in the room: 2-step verification (with the stored seed),
+// and "chef", a browser-integrity check that roblox.com answers on a game
+// pass purchase by simply repeating the request with the challenge headers.
 const TWO_STEP_CHALLENGE = 'twostepverification';
+const CHEF_CHALLENGE = 'chef';
+
+// Refusals a second attempt cannot change — retrying them is pointless.
+const PERMANENT_REFUSALS = new Set([
+  'InsufficientFunds', 'AlreadyOwned', 'PriceChanged', 'NotForSale', 'ProductNotForSale'
+]);
 
 // Roblox rotates the CSRF token roughly every few minutes. Refreshing a
 // little early is free; being caught with a stale one costs a round trip.
@@ -94,7 +102,17 @@ class RobloxGroup {
         }
         return response.headers?.['x-csrf-token'] || null;
       } catch (error) {
-        return error.response?.headers?.['x-csrf-token'] || null;
+        const token = error.response?.headers?.['x-csrf-token'] || null;
+        if (!token) {
+          // What Roblox actually said, so the next failure is diagnosable
+          // from the logs. Never the cookie.
+          const body = error.response?.data;
+          console.error(
+            `CSRF fetch via ${url} returned no token: status ${error.response?.status || error.code || 'none'}`,
+            typeof body === 'string' ? body.slice(0, 200) : JSON.stringify(body || {}).slice(0, 200)
+          );
+        }
+        return token;
       }
     };
 
@@ -146,6 +164,9 @@ class RobloxGroup {
   // triggered this was refused, not applied. So whatever goes wrong while
   // answering, no Robux moved, and the order is safe to return to the queue.
   static async solveChallenge(challenge, cookie, totpSecret, csrfToken) {
+    if (challenge.type === CHEF_CHALLENGE) {
+      return this.answerChefChallenge(challenge, cookie, csrfToken);
+    }
     if (challenge.type !== TWO_STEP_CHALLENGE) {
       throw Object.assign(
         new Error(`Roblox дэмжигдээгүй challenge шаардлаа (${challenge.type || 'тодорхойгүй'}).`),
@@ -174,6 +195,10 @@ class RobloxGroup {
     // different ones. Mixing them up produces a 400 that reads like a bad code.
     const userId = metadata.userId;
     const twoStepChallengeId = metadata.challengeId;
+    // Which 2FA method the account uses — only an authenticator app can be
+    // answered automatically. Logged (never any code or secret) because "code
+    // rejected" otherwise looks identical for a wrong seed and an email-2FA bot.
+    console.warn(`2FA challenge for bot user ${userId}: mediaType=${metadata.mediaType || metadata.challengeMediaType || 'unknown'}`);
     if (!userId || !twoStepChallengeId) {
       throw Object.assign(
         new Error('Roblox-ийн challenge мэдээлэл дутуу байна.'),
@@ -262,8 +287,13 @@ class RobloxGroup {
         body ? JSON.stringify(body).slice(0, 400) : error.message
       );
 
+      // Roblox code 10: the six digits were wrong for both clock windows tried.
+      // The seed stored here is not the one the bot's authenticator uses.
+      const wrongCode = (body?.errors || []).some((e) => e?.code === 10);
       throw Object.assign(
-        new Error('Bot-ийн 2FA баталгаажуулалт амжилтгүй боллоо.'),
+        new Error(wrongCode
+          ? 'Bot-ийн 2FA код таарсангүй: хадгалсан authenticator секрет bot аккаунтын одоогийн authenticator-тай таарахгүй байна. Admin → Групп хэсэгт зөв секретийг оруулна уу.'
+          : 'Bot-ийн 2FA баталгаажуулалт амжилтгүй боллоо.'),
         {
           code: 'TWO_STEP_FAILED',
           preflight: true,
@@ -272,6 +302,53 @@ class RobloxGroup {
         }
       );
     }
+  }
+
+  // The "chef" challenge, as roblox.com answered it on a game pass purchase
+  // (captured 2026-11-18): the metadata carries an empty script and
+  // sharedParameters.useContinueMode=false, and the browser simply repeated
+  // the request with rblx-challenge-id / -type: chef / -metadata set to
+  // base64 of { userId, challengeId, browserTrackerId } — and got 200.
+  //
+  // If Roblox ever asks for continue mode, the continue call is made first,
+  // as for 2FA. Everything here is flagged preflight: a challenge is raised at
+  // the gate, so the purchase it interrupted was not applied.
+  static async answerChefChallenge(challenge, cookie, csrfToken) {
+    let metadata;
+    try {
+      metadata = JSON.parse(Buffer.from(challenge.metadata, 'base64').toString('utf8'));
+    } catch {
+      throw Object.assign(new Error('Roblox-ийн challenge мэдээллийг уншиж чадсангүй.'), {
+        code: 'CHALLENGE_METADATA_UNREADABLE', preflight: true
+      });
+    }
+
+    const answer = JSON.stringify({
+      userId: metadata.userId,
+      challengeId: metadata.challengeId || challenge.id,
+      browserTrackerId: metadata.browserTrackerId
+    });
+
+    if (metadata.sharedParameters?.useContinueMode) {
+      try {
+        await axios.post(
+          CHALLENGE_CONTINUE_URL,
+          { challengeId: challenge.id, challengeType: CHEF_CHALLENGE, challengeMetadata: answer },
+          { headers: { ...cookieHeader(cookie), 'X-CSRF-TOKEN': csrfToken }, timeout: REQUEST_TIMEOUT_MS }
+        );
+      } catch (error) {
+        console.error('chef challenge continue failed:', error.response?.status, JSON.stringify(error.response?.data || {}).slice(0, 300));
+        throw Object.assign(new Error('Roblox-ийн аюулгүй байдлын шалгалтыг (chef) давж чадсангүй.'), {
+          code: 'CHEF_FAILED', preflight: true
+        });
+      }
+    }
+
+    return {
+      'rblx-challenge-id': challenge.id,
+      'rblx-challenge-type': CHEF_CHALLENGE,
+      'rblx-challenge-metadata': Buffer.from(answer).toString('base64')
+    };
   }
 
   // Wraps a state-changing call so a stale cached token, or a 2FA demand,
@@ -285,11 +362,27 @@ class RobloxGroup {
   //
   // Each of the two conditions is answered at most once, so a request that
   // keeps being refused stops after three attempts instead of looping.
-  static async withCsrf(cookie, send, { totpSecret = null } = {}) {
-    let token = await this.getCsrfToken(cookie);
+  static async withCsrf(cookie, send, { totpSecret = null, tokenFromRequest = false } = {}) {
+    let token;
+    try {
+      token = await this.getCsrfToken(cookie);
+    } catch (error) {
+      // Opt-in: group payouts keep the old behaviour, where a failed prefetch
+      // is a clean "nothing was sent" that sendPayout's caller relies on.
+      if (!error.csrfFailure || !tokenFromRequest) throw error;
+      // The helper endpoints would not hand out a token. The real request
+      // will: sent without one, Roblox refuses it at the CSRF gate — before
+      // anything is applied — and puts a fresh token on the 403, which the
+      // loop below adopts and retries with. Same safety argument as a
+      // rotated token.
+      console.warn('CSRF prefetch failed; obtaining the token from the request itself.');
+      token = '';
+    }
     let challengeHeaders = {};
     let csrfRetried = false;
-    let challengeSolved = false;
+    // Up to two: a game pass purchase can meet the "chef" check and then a
+    // 2-step verification demand on the same request.
+    let challengesSolved = 0;
 
     for (;;) {
       try {
@@ -314,9 +407,9 @@ class RobloxGroup {
         }
 
         const challenge = this.readChallenge(error);
-        if (challenge && !challengeSolved) {
+        if (challenge && challengesSolved < 2) {
           challengeHeaders = await this.solveChallenge(challenge, cookie, totpSecret, token);
-          challengeSolved = true;
+          challengesSolved += 1;
           continue;
         }
 
@@ -341,6 +434,23 @@ class RobloxGroup {
       throw new Error('Roblox bot аккаунтын мэдээлэл олдсонгүй. Cookie шалгана уу.');
     }
     return { robloxId: String(response.data.id), username: response.data.name };
+  }
+
+  // Does the bot account own this game pass? Asked with the bot's own login,
+  // about the bot's own inventory — the account that pays is the account
+  // whose ownership matters. Replaces the Open Cloud inventory lookup, which
+  // needed a separate API key and ROBLOX_SELLER_USER_ID that could (and after
+  // the handover did) point at an account other than the bot.
+  static async botOwnsGamePass(cookie, botRobloxId, gamePassId) {
+    const response = await withRetry(() => axios.get(
+      `https://inventory.roblox.com/v1/users/${encodeURIComponent(botRobloxId)}`
+        + `/items/GamePass/${encodeURIComponent(gamePassId)}/is-owned`,
+      { headers: cookieHeader(cookie), timeout: REQUEST_TIMEOUT_MS }
+    ));
+    if (typeof response.data !== 'boolean') {
+      throw new Error('Roblox inventory хариу ойлгомжгүй байна.');
+    }
+    return response.data;
   }
 
   // The owner comes back alongside the name because it is the one fact that
@@ -512,19 +622,33 @@ class RobloxGroup {
   // which is how games like Pls Donate sell passes nobody ever visits a page
   // for.
   //
-  // expectedPrice and expectedSellerId are not decoration. Roblox rejects the
-  // charge if either has changed since we read the listing, which is what
-  // stops a buyer editing their pass to 100,000 Robux between placing the order
-  // and an admin fulfilling it. Both are passed by the caller, from the order
-  // row rather than from the listing, so the check compares our expectation
-  // against Roblox's reality instead of comparing Roblox to itself.
-  static async buyGamePass({ productId, expectedPrice, expectedSellerId, cookie, totpSecret = null }) {
-    const product = Number(productId);
+  // The request is the one roblox.com's own Store tab sends (captured
+  // 2026-11-18): POST /game-passes/v1/game-passes/{gamePassId}/purchase with
+  // { expectedPrice, idempotencyKey }. The older economy.roblox.com
+  // /v1/purchases/products/{productId} call answers "Invalid arguments" for
+  // passes since Roblox's May 2026 change.
+  //
+  // expectedPrice is not decoration: Roblox refuses the charge if the pass
+  // price moved since we read it, which stops a buyer raising their pass to
+  // 100,000 Robux between ordering and delivery. It comes from the order row.
+  // The seller is checked by the caller before this runs (the pass must belong
+  // to the buyer on the order).
+  //
+  // idempotencyKey: the same key for the same order every time, so a second
+  // press of "deliver", or a retry after a timeout, is recognised by Roblox as
+  // the same purchase rather than a second charge.
+  //
+  // The id in that URL is the pass's PRODUCT id (product-info's ProductId),
+  // not the game pass id — despite the path saying "game-passes". Confirmed
+  // 2026-11-21 from roblox.com's own Buy button: pass 2094977044 was bought via
+  // /game-passes/3734075731/purchase. Sending the game pass id gets 200 with
+  // purchased:false, reason ApplicationError, price 0 ("An error occured...").
+  static async buyGamePass({ gamePassId, productId, expectedPrice, idempotencyKey, cookie, totpSecret = null }) {
+    const passId = String(productId || '');
     const price = Number(expectedPrice);
-    const seller = Number(expectedSellerId);
 
-    if (!Number.isInteger(product) || product < 1) {
-      throw Object.assign(new Error('Game Pass-ийн product ID буруу байна.'), {
+    if (!/^\d+$/.test(passId) || passId === '0') {
+      throw Object.assign(new Error(`Game Pass-ийн product ID олдсонгүй (pass ${gamePassId}).`), {
         code: 'INVALID_PRODUCT', preflight: true
       });
     }
@@ -533,22 +657,22 @@ class RobloxGroup {
         code: 'INVALID_PRICE', preflight: true
       });
     }
-    if (!Number.isInteger(seller) || seller < 1) {
-      throw Object.assign(new Error('Худалдагчийн Roblox ID буруу байна.'), {
-        code: 'INVALID_SELLER', preflight: true
-      });
+    const key = idempotencyKey || crypto.randomUUID();
+
+    let result = await this.sendGamePassPurchase({ passId, price, key, cookie, totpSecret });
+
+    // A per-order key protects against a double charge when a timeout leaves
+    // the outcome unknown. But Roblox remembers the *result* under that key,
+    // so once a purchase is definitively refused ("No Robux have been
+    // removed"), every later press would just replay the stored refusal. A
+    // refusal is a settled answer: nothing was charged, so one fresh attempt
+    // under a new key cannot double-charge.
+    if (result.purchased !== true && idempotencyKey && !PERMANENT_REFUSALS.has(result.reason)) {
+      console.warn(
+        `Game pass ${passId} refused under the order key (${result.reason || 'no reason'}); retrying once with a fresh key.`
+      );
+      result = await this.sendGamePassPurchase({ passId, price, key: crypto.randomUUID(), cookie, totpSecret });
     }
-
-    const response = await this.withCsrf(cookie, (csrfToken, challengeHeaders) => axios.post(
-      `${PURCHASE_URL}/${product}`,
-      { expectedCurrency: 1, expectedPrice: price, expectedSellerId: seller },
-      {
-        headers: { ...cookieHeader(cookie), 'X-CSRF-TOKEN': csrfToken, ...challengeHeaders },
-        timeout: REQUEST_TIMEOUT_MS
-      }
-    ), { totpSecret });
-
-    const result = response.data || {};
 
     // Roblox answers 200 for a refused purchase and names the reason in the
     // body, so the status code alone would report every failure as a success.
@@ -559,6 +683,43 @@ class RobloxGroup {
       );
     }
 
+    return result;
+  }
+
+  static async sendGamePassPurchase({ passId, price, key, cookie, totpSecret }) {
+    let response;
+    try {
+      response = await this.withCsrf(cookie, (csrfToken, challengeHeaders) => axios.post(
+        `${GAME_PASS_PURCHASE_URL}/${encodeURIComponent(passId)}/purchase`,
+        { expectedPrice: price, idempotencyKey: key },
+        {
+          headers: {
+            ...cookieHeader(cookie),
+            ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
+            ...challengeHeaders
+          },
+          timeout: REQUEST_TIMEOUT_MS
+        }
+      ), { totpSecret, tokenFromRequest: true });
+    } catch (error) {
+      const status = error.response?.status;
+      console.error(
+        `Game pass purchase request failed: status ${status || error.code || 'none'}`,
+        JSON.stringify(error.response?.data || {}).slice(0, 300)
+      );
+      // 401: the .ROBLOSECURITY cookie is not a live login. Refused before
+      // anything was charged.
+      if (status === 401) {
+        throw Object.assign(
+          new Error('Bot аккаунтын Roblox нэвтрэлт (.ROBLOSECURITY) хүчингүй байна. Admin → Групп хэсэгт bot-ын cookie-г шинэчилнэ үү.'),
+          { code: 'BOT_COOKIE_INVALID', preflight: true }
+        );
+      }
+      throw error;
+    }
+
+    const result = response.data || {};
+    console.log(`Game pass ${passId} purchase response:`, JSON.stringify(result).slice(0, 300));
     return result;
   }
 
