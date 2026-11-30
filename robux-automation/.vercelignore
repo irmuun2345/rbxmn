@@ -31,3 +31,8 @@ tests/
 *.log
 .playwright-cli/
 .claude/
+
+# Local in-process Postgres data.
+.pglite/
+
+screenshots/

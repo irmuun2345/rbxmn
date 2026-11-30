@@ -209,6 +209,26 @@ function referenceFromTransactionId(transactionId) {
  *   amountMnt   — the amount from OUR database, never from the client
  *   returnUrl   — where Bonum sends the browser after checkout
  */
+// Where the test checkout may send the browser back to. The real Bonum is
+// handed a full URL; the mock only ever redirects to one of these, so a
+// crafted ?back= can never make it an open redirect. The first is the front
+// door's checkout (Robux orders), the second the Orders tab (gift cards, and
+// the fallback).
+const MOCK_RETURN_PATHS = ['/#checkout', '/app#orders'];
+
+function mockReturnPath(value) {
+  return MOCK_RETURN_PATHS.includes(value) ? value : MOCK_RETURN_PATHS[1];
+}
+
+function returnPathOf(returnUrl) {
+  try {
+    const url = new URL(String(returnUrl || ''), 'http://local');
+    return mockReturnPath(`${url.pathname}${url.hash}`);
+  } catch {
+    return MOCK_RETURN_PATHS[1];
+  }
+}
+
 async function createInvoice({ reference, amountMnt, returnUrl }) {
   if (!isConfigured()) throw notConfigured();
 
@@ -219,7 +239,8 @@ async function createInvoice({ reference, amountMnt, returnUrl }) {
     const query = new URLSearchParams({
       tx: transactionId,
       amount: String(amount),
-      sig: mockInvoiceSignature(transactionId, String(amount))
+      sig: mockInvoiceSignature(transactionId, String(amount)),
+      back: returnPathOf(returnUrl)
     });
     return {
       invoiceId: `mock-invoice-${transactionId}`,
@@ -325,6 +346,8 @@ module.exports = {
   verifyMockInvoice,
   buildMockPaidWebhook,
   createInvoice,
+  MOCK_RETURN_PATHS,
+  mockReturnPath,
   verifyChecksum,
   parseWebhook,
   buildTransactionId,

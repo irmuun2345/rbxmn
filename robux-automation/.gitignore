@@ -32,3 +32,12 @@ Thumbs.db
 .idea/
 .vercel
 .env*
+
+# Local PGlite data
+.pglite/
+
+# Built Svelte islands (npm run build:web)
+public/dist/
+
+# Local review screenshots
+screenshots/

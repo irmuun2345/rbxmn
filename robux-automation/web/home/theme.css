@@ -1,0 +1,232 @@
+/* Homepage: ribbon, the two-column layout and the art panel. Shared tokens,
+   top bar, footer and sign-in sheet come from ../shared/base.css. */
+
+@import '../shared/base.css';
+
+/* ---------- ribbon ---------- */
+
+.lp-ribbon-slot {
+  position: relative;
+  z-index: 5;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+}
+
+.lp-ribbon {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem 0.75rem;
+  width: fit-content;
+  margin: 0 auto 1.1rem;
+  padding: 0.4rem 0.9rem 0.4rem 0.45rem;
+  border: 1px solid var(--lp-line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--lp-ink);
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 8px 24px -16px rgba(47, 107, 255, 0.7);
+}
+
+/* A head-and-shoulders crop of the bonus avatar. */
+.lp-ribbon-art {
+  width: 30px;
+  height: 30px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--lp-blue-soft);
+}
+
+.lp-ribbon-art { background: var(--lp-orange-soft); }
+
+.lp-ribbon-art img { width: 210%; max-width: none; margin: -6% 0 0 -36%; }
+
+.lp-ribbon-tag {
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: var(--lp-orange);
+  color: #fff;
+  font-weight: 900;
+}
+
+.lp-ribbon-time { color: #c2560a; }
+
+/* ---------- layout ---------- */
+
+.lp-main {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 540px);
+  gap: clamp(1.25rem, 2.5vw, 2rem);
+  align-items: start;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0 var(--gutter) 3rem;
+}
+
+/* ---------- art panel ---------- */
+
+.lp-art {
+  position: relative;
+  min-height: 600px;
+  overflow: hidden;
+  border: 1px solid var(--lp-line);
+  border-radius: 32px;
+  background: #fff;
+  box-shadow: 0 30px 60px -40px rgba(31, 79, 216, 0.45);
+}
+
+.lp-art-band {
+  position: absolute;
+  left: -20%;
+  right: -20%;
+  top: 48%;
+  height: 210px;
+  background: linear-gradient(90deg, #c4d5ff, var(--lp-band) 55%, #93b2ff);
+  transform: rotate(-24deg);
+  transform-origin: center;
+}
+
+.lp-art-deco span { position: absolute; display: block; }
+
+.lp-circle { border: 3px solid #6d98ff; border-radius: 50%; }
+
+.lp-circle.is-1 { width: 150px; height: 150px; right: -40px; top: -40px; }
+.lp-circle.is-2 { width: 110px; height: 110px; right: 46px; bottom: 70px; border-width: 2px; }
+.lp-circle.is-dotted { width: 190px; height: 190px; left: -60px; bottom: -70px; border: 2px dotted #6d98ff; }
+.lp-circle.is-small { width: 38px; height: 38px; left: 46%; top: 22%; border-width: 2px; }
+
+.lp-plus {
+  right: 110px;
+  top: 26px;
+  color: var(--lp-blue);
+  font-size: 1.6rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+
+.lp-cross { color: var(--lp-ink); font-size: 1.9rem; font-weight: 700; line-height: 1; }
+.lp-cross.is-1 { right: 34px; top: 132px; color: var(--lp-blue); }
+.lp-cross.is-2 { left: 52%; bottom: 36px; }
+
+.lp-art-copy {
+  position: relative;
+  z-index: 2;
+  max-width: 340px;
+  padding: clamp(1.75rem, 3vw, 2.5rem);
+}
+
+.lp-kicker {
+  display: inline-block;
+  margin: 0 0 0.8rem;
+  padding: 0.2rem 0.65rem;
+  border: 2px solid var(--lp-blue);
+  border-radius: 8px;
+  color: var(--lp-blue);
+  font-size: 0.8rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+
+.lp-art-copy h1 {
+  margin: 0 0 0.6rem;
+  color: var(--lp-ink);
+  font-size: clamp(2.3rem, 4.4vw, 3.6rem);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.lp-lede { margin: 0; color: var(--lp-muted); font-size: 1rem; font-weight: 600; line-height: 1.5; }
+
+.lp-art-lead-slot {
+  position: absolute;
+  right: 3%;
+  bottom: 14px;
+  z-index: 2;
+  width: min(50%, 350px);
+  aspect-ratio: 3 / 4;
+}
+
+.lp-art-lead-slot img { width: 100%; height: 100%; }
+
+.lp-art-stage { width: 100%; height: 100%; }
+
+/* The second figure, smaller, standing on the band at the left. */
+.lp-art-second {
+  position: absolute;
+  left: 5%;
+  bottom: 14px;
+  z-index: 1;
+  width: min(32%, 220px);
+  height: auto;
+  pointer-events: none;
+}
+
+.lp-sticker {
+  position: absolute;
+  left: 52%;
+  top: 40px;
+  z-index: 3;
+  width: 84px;
+  height: 84px;
+  margin: 0;
+  overflow: hidden;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: var(--lp-blue-soft);
+  box-shadow: 0 0 0 2px #6d98ff, 0 12px 24px -12px rgba(31, 79, 216, 0.6);
+  transform: rotate(-6deg);
+}
+
+/* Crops the 3:4 full-body art to its head. */
+.lp-sticker img {
+  width: 210%;
+  max-width: none;
+  margin: -32% 0 0 -48%;
+}
+
+/* ---------- narrower ---------- */
+
+@media (max-width: 1080px) {
+  .lp-main { grid-template-columns: minmax(0, 1fr); }
+
+  .lp-art { min-height: 360px; }
+
+  .lp-art-band { top: 52%; height: 150px; }
+
+  .lp-art-lead-slot { right: 3%; bottom: 8px; width: min(40%, 250px); }
+
+  .lp-art-second { left: auto; right: 42%; bottom: 8px; width: min(24%, 150px); }
+
+  .lp-sticker { display: none; }
+}
+
+@media (max-width: 640px) {
+  .lp-art { min-height: 250px; border-radius: 24px; }
+
+  .lp-art-copy { max-width: 62%; padding: 1.25rem; }
+
+  .lp-art-copy h1 { font-size: 1.85rem; }
+
+  .lp-lede { font-size: 0.85rem; }
+
+  .lp-kicker { margin-bottom: 0.5rem; font-size: 0.7rem; }
+
+  .lp-art-band { height: 110px; }
+
+  .lp-art-lead-slot { width: 40%; right: 2%; }
+
+  .lp-art-second { display: none; }
+
+  .lp-circle.is-1 { width: 100px; height: 100px; }
+
+  .lp-plus { right: 70px; top: 14px; font-size: 1.1rem; }
+
+  .lp-cross.is-1 { top: 92px; }
+}

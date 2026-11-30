@@ -1,0 +1,396 @@
+/* Sub-pages (gift cards, promos, invite, FAQ, products, delivery, refund):
+   the light theme for the class names those pages already use, plus a price
+   table and readable policy text. Shared parts come from ../shared/base.css.
+   main-menu.css still loads first for the sign-in sheet and the reset, so
+   its dark .mm-* rows are re-skinned here. */
+
+@import '../shared/base.css';
+
+/* ---------- page frame ---------- */
+
+body.lp .page-shell {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  gap: 1.5rem;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 0.5rem var(--gutter) 3rem;
+}
+
+body.lp .page-head {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 1rem;
+  overflow: hidden;
+  padding: clamp(1.5rem, 3vw, 2.25rem);
+  padding-bottom: 0;
+  border: 1px solid var(--lp-line);
+  border-radius: 28px;
+  background: #fff;
+  box-shadow: 0 30px 60px -44px rgba(31, 79, 216, 0.55);
+}
+
+/* The blue band and a circle behind the head, as on the landing page. */
+body.lp .page-head::before {
+  content: '';
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  bottom: -40px;
+  height: 120px;
+  background: linear-gradient(90deg, #c4d5ff, var(--lp-band) 60%, #93b2ff);
+  transform: rotate(-6deg);
+}
+
+body.lp .page-head::after {
+  content: '';
+  position: absolute;
+  right: -40px;
+  top: -40px;
+  width: 140px;
+  height: 140px;
+  border: 3px solid #6d98ff;
+  border-radius: 50%;
+}
+
+.page-head-copy { position: relative; z-index: 1; padding-bottom: clamp(1.5rem, 3vw, 2.25rem); }
+
+.page-art { position: relative; z-index: 1; width: clamp(110px, 16vw, 170px); height: auto; margin-bottom: -6px; }
+
+body.lp .page-eyebrow {
+  display: inline-block;
+  margin-bottom: 0.7rem;
+  padding: 0.15rem 0.6rem;
+  border: 2px solid var(--lp-blue);
+  border-radius: 8px;
+  color: var(--lp-blue);
+  font-size: 0.75rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+}
+
+body.lp .page-title {
+  margin: 0 0 0.6rem;
+  color: var(--lp-ink);
+  font-size: clamp(1.9rem, 4vw, 2.9rem);
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+body.lp .page-title .mm-mark {
+  padding: 0 0.3em;
+  border: 0;
+  border-radius: 10px;
+  background: var(--lp-blue-soft);
+  color: var(--lp-blue);
+}
+
+body.lp .page-lede { max-width: 60ch; margin: 0; color: var(--lp-muted); font-size: 1rem; font-weight: 600; line-height: 1.55; }
+
+body.lp .section-gap { display: grid; gap: 0.8rem; margin: 0; scroll-margin-top: 1rem; }
+
+body.lp .section-title { margin: 0; font-size: 1.3rem; font-weight: 900; letter-spacing: -0.01em; }
+
+/* ---------- cards, steps, figures ---------- */
+
+body.lp .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.8rem; }
+
+body.lp .card,
+body.lp .step,
+body.lp .figure,
+.lp-panel {
+  padding: 1.1rem 1.2rem;
+  border: 1px solid var(--lp-line);
+  border-radius: 20px;
+  background: #fff;
+}
+
+body.lp .card-title,
+body.lp .step h3 { margin: 0 0 0.35rem; font-size: 1rem; font-weight: 900; }
+
+body.lp .card p,
+body.lp .step p { margin: 0; color: var(--lp-muted); font-size: 0.9rem; font-weight: 600; line-height: 1.55; }
+
+body.lp .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.8rem; counter-reset: step; }
+
+body.lp .step { position: relative; padding-top: 2.8rem; counter-increment: step; }
+
+body.lp .step::before {
+  content: counter(step);
+  position: absolute;
+  left: 1.2rem;
+  top: 1rem;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--lp-blue);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 900;
+}
+
+body.lp .figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.8rem; }
+
+body.lp .figure { display: grid; gap: 0.2rem; text-align: center; }
+
+body.lp .figure-value { color: var(--lp-blue); font-size: 2rem; font-weight: 900; }
+
+body.lp .figure-label { color: var(--lp-muted); font-size: 0.85rem; font-weight: 700; }
+
+body.lp .split { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 1rem; align-items: start; }
+
+body.lp .split .steps { grid-template-columns: minmax(0, 1fr); }
+
+/* The gift card picture. */
+body.lp .gift-card {
+  display: grid;
+  gap: 1rem;
+  padding: 1.4rem;
+  border-radius: 22px;
+  background: linear-gradient(140deg, var(--lp-blue), #6f98ff 60%, #a9c2ff);
+  color: #fff;
+  box-shadow: 0 24px 40px -24px rgba(31, 79, 216, 0.9);
+}
+
+body.lp .gift-card-head,
+body.lp .gift-card-foot { display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 800; opacity: 0.9; }
+
+body.lp .gift-card-brand img { display: none; }
+
+body.lp .gift-card-amount { display: flex; align-items: center; gap: 0.5rem; font-size: 1.8rem; font-weight: 900; }
+
+body.lp .gift-card-amount .mm-coin { width: 1.4rem; height: 1.4rem; }
+
+body.lp .gift-card-amount .coin-body { fill: #fff; }
+
+body.lp .gift-card-amount .coin-stud { fill: var(--lp-blue); }
+
+body.lp .gift-card-code { padding: 0.4rem 0.7rem; border: 2px dashed rgba(255, 255, 255, 0.7); border-radius: 10px; font-weight: 900; letter-spacing: 0.08em; }
+
+/* ---------- FAQ ---------- */
+
+body.lp .faq { display: grid; gap: 0.6rem; }
+
+body.lp .faq-item { border: 1px solid var(--lp-line); border-radius: 18px; background: #fff; }
+
+body.lp .faq-item[open] { border-color: var(--lp-line-strong); }
+
+body.lp .faq-item summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.2rem;
+  font-weight: 800;
+  cursor: pointer;
+  list-style: none;
+}
+
+body.lp .faq-item summary::-webkit-details-marker { display: none; }
+
+body.lp .faq-mark { color: var(--lp-blue); font-size: 1.3rem; line-height: 1; transition: transform 0.2s ease; }
+
+body.lp .faq-item[open] .faq-mark { transform: rotate(45deg); }
+
+body.lp .faq-body { padding: 0 1.2rem 1.1rem; color: var(--lp-muted); font-weight: 600; line-height: 1.6; }
+
+body.lp .faq-body p { margin: 0; }
+
+/* ---------- promos: events and deals ---------- */
+
+body.lp #events-list { display: grid; gap: 0.6rem; }
+
+body.lp .event {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.2rem;
+  border: 1px solid var(--lp-line);
+  border-radius: 18px;
+  background: #fff;
+}
+
+body.lp .event.is-live { border-color: var(--lp-orange); background: var(--lp-orange-soft); }
+
+body.lp .event-main { display: grid; gap: 0.15rem; }
+
+body.lp .event-main strong { font-size: 1.05rem; font-weight: 900; }
+
+body.lp .event-main small { color: var(--lp-muted); font-weight: 700; }
+
+body.lp .event-side { display: grid; justify-items: end; gap: 0.3rem; }
+
+body.lp .event-bonus { color: var(--lp-orange); font-size: 1.6rem; font-weight: 900; }
+
+body.lp .badge { padding: 0.1rem 0.55rem; border-radius: 999px; background: var(--lp-blue-soft); color: var(--lp-blue-deep); font-size: 0.75rem; font-weight: 800; }
+
+body.lp .badge.is-live { background: var(--lp-orange); color: #fff; }
+
+body.lp .state { display: grid; gap: 0.3rem; margin: 0; padding: 1.4rem; border: 1.5px dashed var(--lp-line-strong); border-radius: 18px; background: #fff; color: var(--lp-muted); font-weight: 600; text-align: center; }
+
+body.lp .state strong { color: var(--lp-ink); font-weight: 900; }
+
+body.lp .state button { justify-self: center; color: var(--lp-blue); font-weight: 800; text-decoration: underline; }
+
+body.lp .mm-ladder { display: grid; gap: 0.5rem; max-height: none; padding: 0; border: 0; background: none; overflow: visible; }
+
+body.lp .mm-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  padding: 0.85rem 1.1rem;
+  border: 1px solid var(--lp-line);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--lp-ink);
+  text-decoration: none;
+}
+
+body.lp .mm-row + .mm-row { box-shadow: none; }
+
+body.lp .mm-row:hover { border-color: var(--lp-blue); background: #fff; }
+
+body.lp .mm-price { font-weight: 900; }
+
+body.lp .mm-robux { min-width: 0; padding: 0.3rem 0.8rem; border: 0; border-radius: 999px; background: var(--lp-blue-soft); color: var(--lp-blue-deep); font-weight: 900; }
+
+body.lp .mm-coin .coin-body { fill: var(--lp-blue); }
+
+body.lp .mm-coin .coin-stud { fill: #fff; }
+
+body.lp .mm-off { position: static; grid-column: 1 / -1; color: var(--lp-orange); font-size: 0.75rem; font-weight: 800; }
+
+body.lp .mm-skeleton {
+  height: 64px;
+  margin: 0;
+  border-radius: 18px;
+  background: linear-gradient(90deg, #eef3ff, #e1eaff, #eef3ff);
+  background-size: 200% 100%;
+}
+
+/* ---------- buttons ---------- */
+
+body.lp .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+
+body.lp .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0.7rem 1.3rem;
+  border-radius: 14px;
+  font-weight: 900;
+  text-decoration: none;
+}
+
+body.lp .btn-primary { background: var(--lp-blue); color: #fff; box-shadow: 0 14px 28px -14px rgba(47, 107, 255, 0.9); }
+
+body.lp .btn-primary:hover { background: var(--lp-blue-deep); }
+
+body.lp .btn-ghost { border: 1.5px solid var(--lp-blue); background: #fff; color: var(--lp-blue); }
+
+body.lp .btn-ghost:hover { background: var(--lp-blue-soft); }
+
+/* ---------- products: price table ---------- */
+
+.price-table { width: 100%; border-collapse: separate; border-spacing: 0; overflow: hidden; border: 1px solid var(--lp-line); border-radius: 18px; background: #fff; font-variant-numeric: tabular-nums; }
+
+.price-table th,
+.price-table td { padding: 0.7rem 1rem; border-bottom: 1px solid var(--lp-line); text-align: left; }
+
+.price-table th { background: var(--lp-blue-soft); color: var(--lp-blue-deep); font-size: 0.8rem; font-weight: 900; }
+
+.price-table td { font-weight: 700; }
+
+.price-table td:last-child,
+.price-table th:last-child { text-align: right; }
+
+.price-table tr:last-child td { border-bottom: 0; }
+
+.price-table .is-note { color: var(--lp-muted); font-weight: 600; text-align: center; }
+
+/* ---------- policy text ---------- */
+
+.prose { display: grid; gap: 0.9rem; }
+
+.prose h2 { margin: 0.6rem 0 0; font-size: 1.2rem; font-weight: 900; }
+
+.prose h3 { margin: 0; font-size: 1rem; font-weight: 900; }
+
+.prose p,
+.prose li { margin: 0; color: #3b4a6b; font-weight: 600; line-height: 1.65; }
+
+.prose ul,
+.prose ol,
+.note ul { display: grid; gap: 0.35rem; margin: 0; padding-left: 1.3rem; }
+
+/* main-menu.css strips list markers; policy lists need them back. */
+.prose ul,
+.note ul { list-style: disc; }
+
+.prose ol { list-style: decimal; }
+
+.note ul { margin-top: 0.3rem; }
+
+.note li { color: inherit; }
+
+.prose strong { color: var(--lp-ink); }
+
+.prose a { color: var(--lp-blue); font-weight: 800; }
+
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.45rem 1.2rem; margin: 0; }
+
+.facts dt { color: var(--lp-muted); font-weight: 700; }
+
+.facts dd { margin: 0; font-weight: 800; }
+
+/* Coloured notes: green yes, red no, orange heads-up. */
+.note { padding: 0.9rem 1.1rem; border-radius: 16px; font-weight: 600; line-height: 1.55; }
+
+.note strong { display: block; margin-bottom: 0.2rem; font-weight: 900; }
+
+.note.is-ok { background: var(--lp-green-soft); color: #2f5d12; }
+
+.note.is-no { background: var(--lp-red-soft); color: #8d1a22; }
+
+.note.is-warn { background: var(--lp-orange-soft); color: #8a4108; }
+
+.method-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.8rem; }
+
+.method-card { display: grid; align-content: start; gap: 0.5rem; }
+
+.method-card .tag { justify-self: start; padding: 0.05rem 0.5rem; border-radius: 6px; background: var(--lp-blue-soft); color: var(--lp-blue-deep); font-size: 0.72rem; font-weight: 900; }
+
+.method-card .eta { color: var(--lp-blue); font-weight: 900; }
+
+.toc { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+.toc a { padding: 0.35rem 0.8rem; border: 1px solid var(--lp-line); border-radius: 999px; background: #fff; color: var(--lp-ink); font-size: 0.85rem; font-weight: 800; text-decoration: none; }
+
+.toc a:hover { border-color: var(--lp-blue); color: var(--lp-blue); }
+
+/* Details only the owner can fill in (seller info, refund deadlines). Loud
+   on purpose so none ships unfilled. */
+.fill { padding: 0 0.3rem; border-radius: 4px; background: #fff1a8; color: #7a5a00; font-weight: 900; }
+
+/* ---------- narrow ---------- */
+
+@media (max-width: 760px) {
+  body.lp .split,
+  .method-grid,
+  body.lp .figures { grid-template-columns: minmax(0, 1fr); }
+
+  body.lp .page-head { grid-template-columns: minmax(0, 1fr) 90px; }
+
+  .page-art { width: 90px; }
+
+  .facts { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; }
+
+  .facts dd { margin-bottom: 0.5rem; }
+}

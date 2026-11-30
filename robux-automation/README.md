@@ -10,8 +10,14 @@ MNT үнэтэй Robux захиалгын storefront болон админ да�
 
 ```powershell
 npm install
+npm run build:web   # web/ доторх Svelte islands-ийг public/dist рүү build хийнэ
 node server.js 3000
 ```
+
+Нүүр хуудасны UI (`web/`) нь Vite + Svelte + Tailwind-ээр build хийгддэг.
+Засварлах үедээ `npm run dev:web`-ийг тусдаа terminal дээр ажиллуулбал өөрчлөлт
+бүрт дахин build хийнэ. `public/dist/` нь git-д ордоггүй; Vercel дээр
+`vercel-build` нь эхлээд `vite build` ажиллуулна.
 
 Дараа нь `http://localhost:3000` хаягийг нээнэ.
 
