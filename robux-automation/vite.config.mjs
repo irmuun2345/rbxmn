@@ -22,7 +22,7 @@ export default defineConfig({
     target: 'es2022',
     cssCodeSplit: true,
     rollupOptions: {
-      input: { home: here('./web/home.ts'), site: here('./web/site.ts') },
+      input: { home: here('./web/home.ts'), site: here('./web/site.ts'), app: here('./web/app.ts') },
       output: {
         entryFileNames: '[name].js',
         chunkFileNames: 'chunks/[name]-[hash].js',

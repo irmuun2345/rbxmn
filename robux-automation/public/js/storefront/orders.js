@@ -211,7 +211,57 @@ function renderList() {
       : ''}`;
 }
 
+// Where Шууд цэнэглэлт stands for this account, from /order/eligibility (if
+// the Buy tab has loaded it).
+function unlockLine() {
+  const group = state.methods?.group;
+  if (!group?.visible) return '';
+  if (group.newUser) {
+    return group.hasPurchase
+      ? `🔒 Шууд цэнэглэлт ${group.purchaseDaysRemaining} хоногийн дараа нээгдэнэ.`
+      : '🔒 Шууд цэнэглэлт: анхны худалдан авалтаас хойш 14 хоногийн дараа нээгдэнэ.';
+  }
+  if (group.eligible) return '✓ Шууд цэнэглэлт нээлттэй.';
+  if (group.isMember) return `🔒 Шууд цэнэглэлт ${group.daysRemaining} хоногийн дараа нээгдэнэ.`;
+  return '🔒 Шууд цэнэглэлт: манай группд нэгдсэнээс хойш 14 хоногийн дараа нээгдэнэ.';
+}
+
+// The summary above the list: totals, the order still open, and Шууд status.
+function renderDashboard() {
+  const box = $('orders-dashboard');
+  if (!box) return;
+  const orders = state.orders.filter((entry) => entry.kind === 'order');
+  box.hidden = !orders.length;
+  if (!orders.length) return;
+
+  const done = orders.filter((entry) => entry.status === 'completed');
+  const open = orders.filter((entry) => !entry.view.terminal);
+  const robux = done.reduce((sum, entry) => sum + entry.robux, 0);
+  const spent = done.reduce((sum, entry) => sum + entry.amountMnt, 0);
+  const active = open[0];
+  const unlock = unlockLine();
+
+  box.innerHTML = `
+    <div class="stat-grid">
+      <div class="stat-tile"><span class="stat-tile-value">${formatNumber(robux)}</span><span class="stat-tile-label">Нийт авсан Robux</span></div>
+      <div class="stat-tile"><span class="stat-tile-value">${formatMnt(spent)}</span><span class="stat-tile-label">Нийт зарцуулсан</span></div>
+      <div class="stat-tile"><span class="stat-tile-value">${formatNumber(done.length)}</span><span class="stat-tile-label">Амжилттай захиалга</span></div>
+      <div class="stat-tile"><span class="stat-tile-value">${formatNumber(open.length)}</span><span class="stat-tile-label">Явагдаж буй</span></div>
+    </div>
+    ${active
+      ? `<div class="dash-active">
+           <span class="dash-active-main">
+             <strong>Идэвхтэй захиалга · ${formatNumber(active.robux)} Robux</strong>
+             <small>${escapeHtml(active.reference || '')} · ${escapeHtml(active.view.label)}</small>
+           </span>
+           <button class="btn btn-primary btn-sm" type="button" data-entry-key="${escapeHtml(active.key)}">Дэлгэрэнгүй</button>
+         </div>`
+      : ''}
+    ${unlock ? `<p class="dash-unlock">${escapeHtml(unlock)}</p>` : ''}`;
+}
+
 function render() {
+  renderDashboard();
   renderChips();
   renderList();
 

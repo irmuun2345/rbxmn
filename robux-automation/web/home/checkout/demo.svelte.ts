@@ -12,7 +12,7 @@ export const SCENARIOS: { id: Scenario; label: string }[] = [
   { id: 'new', label: 'Шинэ хэрэглэгч' },
   { id: 'joined', label: 'Группд нэгдсэн (9 хоног)' },
   { id: 'regular', label: 'Байнгын хэрэглэгч' },
-  { id: 'send-used', label: 'Шуурхай хязгаар бараг дүүрсэн' },
+  { id: 'send-used', label: 'Robux Send хязгаар бараг дүүрсэн' },
   { id: 'check-fails', label: 'Алдаа: аккаунт шалгаж чадсангүй' },
   { id: 'pay-fails', label: 'Алдаа: төлбөр татгалзсан' }
 ];
@@ -36,7 +36,10 @@ class Demo {
         member: s === 'joined' || s === 'regular',
         daysRemaining: s === 'joined' ? 9 : s === 'regular' ? 0 : 14,
         requiredDays: 14,
-        groupUrl: null
+        groupUrl: null,
+        newUser: s === 'new' || s === 'joined',
+        hasPurchase: s === 'joined',
+        purchaseDaysRemaining: s === 'joined' ? 9 : 14
       },
       send: {
         available: true,

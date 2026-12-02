@@ -18,7 +18,12 @@
 export async function request(url, options, fallback = 'Хүсэлтийг гүйцэтгэж чадсангүй.') {
   const response = await fetch(url, options);
   const data = await response.json();
-  if (!response.ok || !data.success) throw new Error(data.error || fallback);
+  if (!response.ok || !data.success) {
+    // The body rides along for callers that branch on `reason`.
+    const error = new Error(data.error || fallback);
+    error.data = data;
+    throw error;
+  }
   return data;
 }
 

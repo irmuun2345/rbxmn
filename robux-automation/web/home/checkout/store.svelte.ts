@@ -49,7 +49,17 @@ export type MethodView = {
 
 /** What the server (or the demo) says this buyer can use. */
 export type Access = {
-  group: { unlocked: boolean; member: boolean; daysRemaining: number; requiredDays: number; groupUrl: string | null };
+  group: {
+    unlocked: boolean;
+    member: boolean;
+    daysRemaining: number;
+    requiredDays: number;
+    groupUrl: string | null;
+    /** Closed to new accounts until their first purchase here is 14 days old. */
+    newUser: boolean;
+    hasPurchase: boolean;
+    purchaseDaysRemaining: number;
+  };
   send: { available: boolean; dailyLeft: number; monthlyLeft: number; dailyMax: number; monthlyMax: number; friend: boolean | null };
   pending: { available: boolean; reason: string };
 };
@@ -116,6 +126,11 @@ class Checkout {
   order = $state<Order | null>(null);
   pollTimer: ReturnType<typeof setTimeout> | null = null;
 
+  /** Set when «Төлөх» was refused because the buyer is not in our group. */
+  joinPrompt = $state<{ groupUrl: string | null; error: string } | null>(null);
+  /** Our Facebook page, for admin-delivered orders once paid. */
+  contactUrl = $state<string | null>(null);
+
   selected = $derived(this.packages.find((pkg) => pkg.id === this.selectedId) ?? null);
   mainPackages = $derived(this.packages.filter((pkg) => pkg.robuxAmount <= MAIN_MAX));
   bigPackages = $derived(this.packages.filter((pkg) => pkg.robuxAmount > MAIN_MAX));
@@ -152,14 +167,18 @@ class Checkout {
         ? ''
         : a.group.unlocked
           ? ''
-          : a.group.member
-            ? `${a.group.daysRemaining} хоногийн дараа нээгдэнэ.`
-            : 'Байнгын хэрэглэгчдэд нээгдэнэ. Группд нэгдээд 14 хоног болоход автоматаар идэвхжинэ.'
+          : a.group.newUser
+            ? a.group.hasPurchase
+              ? `${a.group.purchaseDaysRemaining} хоногийн дараа нээгдэнэ (анхны худалдан авалтаас хойш ${a.group.requiredDays} хоног).`
+              : `Шинэ хэрэглэгчид боломжгүй. Энэ аккаунтаар манай сайтаас Robux худалдан авснаас хойш ${a.group.requiredDays} хоногийн дараа нээгдэнэ.`
+            : a.group.member
+              ? `${a.group.daysRemaining} хоногийн дараа нээгдэнэ.`
+              : 'Манай группд нэгдээд 14 хоног болоход автоматаар идэвхжинэ.'
     };
 
     const send: MethodView = {
       id: 'robux_send',
-      title: 'Шуурхай цэнэглэлт',
+      title: 'Админтай холбогдож шууд цэнэглэх',
       tag: 'Robux Send',
       eta: '5–15 минутад',
       detail: a
@@ -202,7 +221,7 @@ class Checkout {
   // ------------------------------------------------------------------
 
   async boot() {
-    await Promise.all([this.loadCatalogue(), this.loadPricing(), this.loadEvent(), this.restoreSession()]);
+    await Promise.all([this.loadCatalogue(), this.loadPricing(), this.loadEvent(), this.restoreSession(), this.loadContact()]);
 
     const intent = takeIntent();
     if (intent?.kind === 'package' && this.packages.some((pkg) => pkg.id === intent.packageId)) {
@@ -235,6 +254,14 @@ class Checkout {
       this.event = data.active ? { name: data.name, bonusPercent: Number(data.bonusPercent), endsAt: data.endsAt } : null;
     } catch {
       this.event = null;
+    }
+  }
+
+  async loadContact() {
+    try {
+      this.contactUrl = (await request('/payments/methods')).contactUrl || null;
+    } catch {
+      this.contactUrl = null;
     }
   }
 
@@ -308,7 +335,10 @@ class Checkout {
         member: Boolean(m?.group?.isMember ?? membership?.isMember),
         daysRemaining: Number(m?.group?.daysRemaining ?? membership?.daysRemaining ?? 14),
         requiredDays: Number(m?.group?.requiredDays ?? membership?.requiredDays ?? 14),
-        groupUrl: m?.group?.groupUrl || membership?.groupUrl || null
+        groupUrl: m?.group?.groupUrl || membership?.groupUrl || null,
+        newUser: Boolean(m?.group?.newUser),
+        hasPurchase: Boolean(m?.group?.hasPurchase),
+        purchaseDaysRemaining: Number(m?.group?.purchaseDaysRemaining ?? 14)
       },
       send: {
         available: Boolean(send?.available),
@@ -331,10 +361,9 @@ class Checkout {
   joinGroup() {
     if (this.demo) {
       demo.join();
-      this.checkAccess();
       return;
     }
-    const url = this.access?.group.groupUrl;
+    const url = this.joinPrompt?.groupUrl || this.access?.group.groupUrl;
     if (url) window.open(url, '_blank', 'noopener,noreferrer');
   }
 
@@ -376,14 +405,39 @@ class Checkout {
     await this.openPayment();
   }
 
-  /** Bonum hosted checkout (QPay, bank app, card). Leaves the page. */
+  /**
+   * Bonum hosted checkout (QPay, bank app, card). Leaves the page. The server
+   * first checks the buyer is in our Roblox group; if not, the join prompt
+   * opens instead and payment waits until they have joined.
+   */
   async openPayment() {
     if (!this.order) return;
     if (this.demo) {
+      if (demo.scenario === 'new' && !this.joinPrompt) {
+        this.joinPrompt = { groupUrl: null, error: '' };
+        return;
+      }
+      this.joinPrompt = null;
       demo.pay(this);
       return;
     }
-    const data = await request(`/orders/${this.order.id}/bonum-invoice`, { method: 'POST' }, 'Төлбөрийн хуудас нээж чадсангүй.');
+    let data;
+    try {
+      data = await request(`/orders/${this.order.id}/bonum-invoice`, { method: 'POST' }, 'Төлбөрийн хуудас нээж чадсангүй.');
+    } catch (e) {
+      const body = (e as Error & { data?: { reason?: string; groupUrl?: string } }).data;
+      if (body?.reason === 'group_join_required') {
+        this.joinPrompt = {
+          groupUrl: body.groupUrl || null,
+          error: this.joinPrompt
+            ? 'Таныг группд хараахан харагдахгүй байна. Roblox дээр Join дарсан эсэхээ шалгаад хэдэн секундийн дараа дахин оролдоно уу.'
+            : ''
+        };
+        return;
+      }
+      throw e;
+    }
+    this.joinPrompt = null;
     const link = String(data.followUpLink || '');
     if (!/^https:\/\//i.test(link) && !/^\/payments\/bonum\/mock-checkout\?/.test(link)) {
       throw new Error('Төлбөрийн хуудас нээж чадсангүй.');
@@ -415,6 +469,7 @@ class Checkout {
   startOver() {
     if (this.pollTimer) clearTimeout(this.pollTimer);
     if (this.demo) demo.stop();
+    this.joinPrompt = null;
     this.order = null;
     this.selectedId = null;
     this.method = null;

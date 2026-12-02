@@ -1,0 +1,269 @@
+/* /app, the signed-in workspace, on the light theme. public/css/app.css still
+   lays the workspace out (and names every class its JS modules emit); this
+   file only re-colours it to match the landing page and the sub-pages. Shared
+   parts (tokens, top bar, footer, sign-in sheet) come from ../shared/base.css. */
+
+@import '../shared/base.css';
+
+/* ---------- shell ---------- */
+
+body.lp .app-shell { z-index: 2; }
+
+body.lp .app-head h1 { color: var(--lp-ink); font-weight: 900; letter-spacing: -0.03em; }
+
+body.lp .app-head-note { color: var(--lp-muted); font-weight: 700; }
+
+body.lp .hint a,
+body.lp .notice a { color: var(--lp-blue); font-weight: 800; }
+
+body.lp .event-banner {
+  border-color: var(--lp-orange);
+  background: var(--lp-orange-soft);
+  color: #8a4108;
+  font-weight: 700;
+}
+
+body.lp .event-banner .countdown { color: var(--lp-orange); font-weight: 900; }
+
+/* ---------- tabs ---------- */
+
+body.lp .tabs {
+  border-color: var(--lp-line);
+  background: #fff;
+  box-shadow: 0 14px 30px -24px rgba(31, 79, 216, 0.6);
+}
+
+body.lp .tab { color: var(--lp-muted); font-weight: 800; }
+
+body.lp .tab:hover { background: var(--lp-blue-soft); color: var(--lp-blue-deep); }
+
+body.lp .tab[aria-selected="true"] { background: var(--lp-blue); color: #fff; }
+
+body.lp .tab-count,
+body.lp .tab-pip { background: var(--lp-orange); color: #fff; }
+
+/* ---------- panels ---------- */
+
+body.lp .panel {
+  border-color: var(--lp-line);
+  border-radius: 24px;
+  background: #fff;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: 0 30px 60px -44px rgba(31, 79, 216, 0.55);
+}
+
+body.lp .panel-surface { background: #fbfcff; }
+
+body.lp .h3 { font-weight: 900; }
+
+body.lp label { color: var(--lp-muted); font-weight: 800; }
+
+/* ---------- fields ---------- */
+
+body.lp input[type="text"],
+body.lp input[type="tel"],
+body.lp input[type="number"],
+body.lp select {
+  border-color: var(--lp-line-strong);
+  background-color: #fff;
+  color: var(--lp-ink);
+  font-weight: 700;
+}
+
+body.lp input:focus-visible,
+body.lp select:focus-visible { border-color: var(--lp-blue); }
+
+body.lp .calc-card { border-color: var(--lp-line); background: #f7f9ff; }
+
+body.lp .online-pay { border-color: var(--lp-blue); }
+
+/* ---------- buttons ---------- */
+
+body.lp .btn { border-radius: 14px; font-weight: 900; }
+
+body.lp .btn-primary {
+  background: var(--lp-blue);
+  color: #fff;
+  box-shadow: 0 14px 28px -14px rgba(47, 107, 255, 0.9);
+}
+
+body.lp .btn-primary:hover { background: var(--lp-blue-deep); }
+
+body.lp .btn-ghost { border: 1.5px solid var(--lp-blue); background: #fff; color: var(--lp-blue); }
+
+body.lp .btn-ghost:hover { background: var(--lp-blue-soft); }
+
+body.lp .copy-btn,
+body.lp .file-button { border-color: var(--lp-line-strong); color: var(--lp-blue-deep); font-weight: 800; }
+
+/* ---------- notices and badges ---------- */
+
+body.lp .notice { border-color: var(--lp-line); background: #f7f9ff; color: var(--lp-muted); font-weight: 600; }
+
+body.lp .notice.error { border-color: #f6b9bd; background: var(--lp-red-soft); color: #8d1a22; }
+
+body.lp .notice.success { border-color: #8fd36a; background: var(--lp-green-soft); color: #2f5d12; font-weight: 800; }
+
+body.lp .contact-admin { border-color: #8fd36a; background: var(--lp-green-soft); }
+
+body.lp .contact-admin-title { color: #2f5d12; font-weight: 900; }
+
+body.lp .dash-active { border-color: var(--lp-line-strong); background: #fff; }
+
+body.lp .dash-unlock { color: var(--lp-muted); font-weight: 700; }
+
+body.lp .setup-steps li[data-done="false"] .setup-status { color: #c0262f; }
+
+body.lp .gamepass-setup { border-color: var(--lp-line); background: #f7f9ff; }
+
+body.lp .badge { font-weight: 800; }
+
+body.lp .badge-ok,
+body.lp .badge-active { border-color: #bfe8a0; background: var(--lp-green-soft); color: #2f5d12; }
+
+body.lp .badge-pending { border-color: #ffd2a6; background: var(--lp-orange-soft); color: #8a4108; }
+
+body.lp .badge-danger { border-color: #f6b9bd; background: var(--lp-red-soft); color: #8d1a22; }
+
+body.lp .bonus-note { background: var(--lp-orange-soft); color: #8a4108; font-weight: 700; }
+
+/* ---------- stepper ---------- */
+
+body.lp .stepper-item { font-weight: 700; }
+
+body.lp .stepper-dot { border-color: var(--lp-line-strong); background: #fff; }
+
+body.lp .stepper-item.is-done .stepper-dot,
+body.lp .stepper-item.is-active .stepper-dot { border-color: var(--lp-blue); color: var(--lp-blue); }
+
+body.lp .stepper-item.is-active .stepper-dot { background: var(--lp-blue); color: #fff; }
+
+/* ---------- picked states: method cards, chips, package rows ---------- */
+
+body.lp .method-card { border-color: var(--lp-line-strong); background: #fff; }
+
+body.lp .method-card strong { font-weight: 900; }
+
+body.lp .method-card[aria-checked="true"],
+body.lp .payment-method.is-selected,
+body.lp .chip[aria-checked="true"],
+body.lp .topup-row.is-picked {
+  border-color: var(--lp-blue);
+  background: var(--lp-blue-soft);
+  color: var(--lp-blue-deep);
+}
+
+body.lp .chip { border-color: var(--lp-line-strong); background: #fff; font-weight: 800; }
+
+body.lp .chip:hover { background: var(--lp-blue-soft); color: var(--lp-blue-deep); }
+
+body.lp .chip-count { background: rgba(47, 107, 255, 0.12); }
+
+body.lp .topup-row { border-color: var(--lp-line); background: #f7f9ff; }
+
+body.lp .topup-row:hover { background: var(--lp-blue-soft); }
+
+body.lp .topup-price { font-weight: 900; }
+
+body.lp .topup-robux { border: 0; background: var(--lp-blue-soft); color: var(--lp-blue-deep); font-weight: 900; }
+
+body.lp .topup-coin .coin-body { fill: var(--lp-blue); }
+
+body.lp .topup-coin .coin-stud { fill: #fff; }
+
+body.lp .topup-off { color: var(--lp-orange); font-weight: 800; }
+
+body.lp .topup-row.is-best::after { background: var(--lp-orange); color: #fff; font-weight: 900; }
+
+/* ---------- lists and stats ---------- */
+
+body.lp .data-row { border-color: var(--lp-line); background: #f7f9ff; }
+
+body.lp button.data-row:hover { border-color: var(--lp-line-strong); background: var(--lp-blue-soft); }
+
+body.lp .data-row.is-actionable { border-color: var(--lp-orange); }
+
+body.lp .data-row[data-tone="ok"] { border-color: #bfe8a0; }
+
+body.lp .data-row-title { font-weight: 900; }
+
+body.lp .data-row-note { color: #c0262f; font-weight: 700; }
+
+body.lp .ref-code { border-color: var(--lp-line); background: var(--lp-blue-soft); color: var(--lp-blue-deep); }
+
+body.lp .stat-hero { border-color: var(--lp-line-strong); background: var(--lp-blue-soft); }
+
+body.lp .stat-hero-value { color: var(--lp-blue); font-weight: 900; }
+
+body.lp .stat-tile { border-color: var(--lp-line); background: #f7f9ff; }
+
+body.lp .state { border-color: var(--lp-line-strong); background: #fff; }
+
+body.lp .state-title { font-weight: 900; }
+
+body.lp .state-error { border-color: #f6b9bd; }
+
+body.lp .state-error .state-icon { border-color: #f6b9bd; color: #c0262f; }
+
+body.lp .skeleton { background: linear-gradient(90deg, #eef3ff, #e1eaff, #eef3ff); background-size: 200% 100%; }
+
+body.lp .gate { border-color: #ffc38a; background: var(--lp-orange-soft); color: #8a4108; font-weight: 700; }
+
+/* ---------- account menu ---------- */
+
+body.lp .account-trigger {
+  border: 1px solid var(--lp-line);
+  background: #fff;
+  color: var(--lp-ink);
+  font-weight: 800;
+  box-shadow: 0 6px 18px -10px rgba(47, 107, 255, 0.5);
+}
+
+body.lp .account-badge { background: var(--lp-blue); color: #fff; font-weight: 900; }
+
+body.lp .account-panel {
+  border-color: var(--lp-line);
+  background: #fff;
+  box-shadow: 0 40px 80px -30px rgba(31, 79, 216, 0.5);
+}
+
+body.lp .level-ring .track { stroke: var(--lp-line); }
+
+body.lp .level-ring .fill { stroke: var(--lp-blue); }
+
+body.lp .level-info strong { font-weight: 900; }
+
+/* ---------- order detail ---------- */
+
+body.lp .detail-dialog {
+  border-color: var(--lp-line);
+  background: #fff;
+  color: var(--lp-ink);
+  box-shadow: 0 40px 80px -30px rgba(31, 79, 216, 0.5);
+}
+
+body.lp .detail-dialog::backdrop { background: rgba(27, 42, 74, 0.35); }
+
+body.lp .detail-kind { color: var(--lp-blue); font-weight: 900; }
+
+body.lp .detail-note { background: var(--lp-red-soft); color: #8d1a22; }
+
+/* ---------- footer ---------- */
+
+body.lp.has-tabbar .lp-footer { padding-bottom: 6rem; }
+
+/* ---------- narrow: the bottom tab bar ---------- */
+
+@media (max-width: 760px) {
+  body.lp .tabs {
+    border-top: 1px solid var(--lp-line);
+    border-radius: 0;
+    background: rgba(255, 255, 255, 0.96);
+    box-shadow: 0 -10px 30px -20px rgba(31, 79, 216, 0.5);
+  }
+
+  body.lp .tab[aria-selected="true"] { background: none; color: var(--lp-blue); }
+
+  body.lp .tab:hover { background: none; }
+}

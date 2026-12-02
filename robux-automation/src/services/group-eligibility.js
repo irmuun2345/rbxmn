@@ -15,7 +15,9 @@ function getSettingValue(dbHelpers, key) {
 }
 
 async function getRequiredDays(dbHelpers) {
-  const configured = Number(await getSettingValue(dbHelpers, 'group_membership_days'));
+  // An unset setting reads as '' — which Number() would turn into 0 days.
+  const raw = String(await getSettingValue(dbHelpers, 'group_membership_days')).trim();
+  const configured = raw === '' ? NaN : Number(raw);
   return Number.isFinite(configured) && configured >= 0 ? configured : DEFAULT_REQUIRED_DAYS;
 }
 
@@ -190,8 +192,30 @@ async function checkEligibility(dbHelpers, user, groupId, { refresh = true } = {
   };
 }
 
+// Шууд (group payout) is not for new accounts: it opens once this account's
+// first order on our site was delivered at least `requiredDays` ago. Separate
+// from the Roblox membership clock above, which still has to be satisfied too.
+async function checkPurchaseUnlock(dbHelpers, userId) {
+  const requiredDays = await getRequiredDays(dbHelpers);
+  const firstAt = await new Promise((resolve, reject) => {
+    dbHelpers.getFirstCompletedOrderAt(userId, (error, value) => (error ? reject(error) : resolve(value)));
+  });
+  if (!firstAt) {
+    return { unlocked: false, hasPurchase: false, requiredDays, daysRemaining: requiredDays };
+  }
+  const elapsed = daysSince(firstAt);
+  const unlocked = elapsed >= requiredDays;
+  return {
+    unlocked,
+    hasPurchase: true,
+    requiredDays,
+    daysRemaining: unlocked ? 0 : Math.max(1, Math.ceil(requiredDays - elapsed))
+  };
+}
+
 module.exports = {
   DEFAULT_REQUIRED_DAYS,
+  checkPurchaseUnlock,
   SOURCE,
   checkEligibility,
   syncMembership,

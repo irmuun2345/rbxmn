@@ -32,10 +32,35 @@ function messengerUrl() {
   }
 }
 
+// Our Facebook page, where a buyer sends their order code after paying for an
+// admin-delivered order. FACEBOOK_PAGE_URL, e.g. https://www.facebook.com/rbxmn
+// — on a phone the facebook.com link opens the Facebook app. Falls back to the
+// Messenger link, which reaches the same page.
+const FACEBOOK_HOSTS = ['facebook.com', 'www.facebook.com', 'm.facebook.com', 'fb.com', 'www.fb.com', 'fb.me'];
+
+function facebookPageUrl() {
+  const raw = String(process.env.FACEBOOK_PAGE_URL || '').trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'https:' || !FACEBOOK_HOSTS.includes(url.hostname)) return null;
+    if (url.pathname === '/' || url.pathname === '') return null;
+    return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
+  } catch {
+    return null;
+  }
+}
+
+function contactUrl() {
+  return facebookPageUrl() || messengerUrl();
+}
+
 const MESSENGER_NOT_CONFIGURED_MESSAGE =
   'Үйлчилгээ түр хугацаанд боломжгүй байна. Дэмжлэгтэй холбогдоно уу.';
 
 module.exports = {
   messengerUrl,
+  facebookPageUrl,
+  contactUrl,
   MESSENGER_NOT_CONFIGURED_MESSAGE
 };

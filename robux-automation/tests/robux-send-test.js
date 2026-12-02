@@ -22,7 +22,12 @@ function createStubDb({ settings = {}, sums = {}, completed = false, friendBot =
       if (userId !== null) return callback(null, sums.buyer || 0);
       callback(null, ageMs < 2 * 24 * 60 * 60 * 1000 ? (sums.botDay || 0) : (sums.botMonth || 0));
     },
-    hasCompletedOrder(userId, callback) { callback(null, completed); },
+    hasCompletedOrder(userId, callback) { callback(null, Boolean(completed)); },
+    // completed: false, or how many days ago the first order was delivered.
+    getFirstCompletedOrderAt(userId, callback) {
+      const days = completed === true ? 30 : completed;
+      callback(null, days === false ? null : new Date(Date.now() - days * 86400000).toISOString());
+    },
     getPhoneLinkByUserId(userId, callback) { callback(null, { phone: '99112233' }); },
     getActiveOrderForUser(userId, callback) { callback(null, null); },
     getActiveSellerBot(callback) {
@@ -202,6 +207,14 @@ async function testShuurhaiRefusedForFirstTimeBuyer() {
   assert.equal(res.statusCode, 403);
   assert.equal(res.body.reason, 'first_order');
   console.log('  ✓ Шуурхай is refused to a buyer with no completed order');
+
+  const recent = createStubDb({ completed: 3, settings: { group_id: '123' } });
+  const res2 = fakeRes();
+  await new GamePassController(recent, {}).createGroupOrder({ body: { packageId: 1 }, session: { userId: 7 } }, res2);
+  assert.equal(res2.statusCode, 403);
+  assert.equal(res2.body.reason, 'first_order');
+  assert.match(res2.body.error, /11 хоног/);
+  console.log('  ✓ Шуурхай stays closed until the first purchase is 14 days old');
 }
 
 async function testSetLimitsValidates() {

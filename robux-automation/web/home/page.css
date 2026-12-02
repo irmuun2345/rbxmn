@@ -292,29 +292,31 @@
 
 .lp-method-detail { color: var(--lp-muted); font-size: 0.8rem; font-weight: 600; line-height: 1.45; }
 
-.lp-join {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.9rem;
-  padding: 0.6rem 1rem 0.6rem 0.6rem;
-  border: 1.5px dashed var(--lp-orange);
-  border-radius: 16px;
-  background: var(--lp-orange-soft);
+/* «Төлөх» refused until the buyer joins our group. */
+.lp-modal {
+  width: min(420px, calc(100vw - 2rem));
+  padding: 1.4rem;
+  border: 1px solid var(--lp-line);
+  border-radius: 20px;
+  background: #fff;
+  color: var(--lp-ink);
+  box-shadow: 0 40px 80px -30px rgba(31, 79, 216, 0.5);
 }
 
-/* The orange "announce" avatar calling the buyer to join. */
-.lp-join-art { flex: none; width: 64px; height: auto; margin: -0.4rem 0 -0.6rem; }
+.lp-modal[open] { display: grid; gap: 0.7rem; }
 
-.lp-join > div { flex: 1; }
+.lp-modal::backdrop { background: rgba(27, 42, 74, 0.35); backdrop-filter: blur(4px); }
 
-.lp-join .lp-ghost { border-color: var(--lp-orange); color: #c2560a; }
+.lp-modal h3 { margin: 0; font-size: 1.1rem; font-weight: 900; }
 
-.lp-join .lp-ghost:hover { background: #ffe3c7; }
+.lp-modal p { margin: 0; color: var(--lp-muted); font-size: 0.88rem; font-weight: 600; line-height: 1.5; }
 
-.lp-join strong { font-size: 0.92rem; font-weight: 900; }
+.lp-modal .lp-link { justify-self: center; background: none; border: 0; cursor: pointer; font: inherit; }
 
-.lp-join p { margin: 0.2rem 0 0; color: var(--lp-muted); font-size: 0.8rem; font-weight: 600; line-height: 1.45; }
+/* Admin-delivered order, paid: copy the code, open our Facebook page. */
+.lp-contact { gap: 0.55rem; }
+
+.lp-contact .lp-cta { text-align: center; text-decoration: none; }
 
 /* ---------- pay ---------- */
 
@@ -590,8 +592,6 @@
   .lp-card { padding: 1.1rem; border-radius: 22px; }
 
   .lp-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-
-  .lp-join { flex-direction: column; align-items: stretch; }
 
   .lp-pay-price { font-size: 1.35rem; }
 }

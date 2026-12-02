@@ -6,8 +6,10 @@
 	import { ART } from '../art';
 
 	const STAGES = ['Захиалга', 'Төлбөр', 'Хүргэлт', 'Дууссан'];
-	const NAMES = { group: 'Шууд цэнэглэлт', robux_send: 'Шуурхай цэнэглэлт', gamepass: 'Энгийн цэнэглэлт' } as const;
+	const NAMES = { group: 'Шууд цэнэглэлт', robux_send: 'Админтай холбогдож шууд цэнэглэх', gamepass: 'Энгийн цэнэглэлт' } as const;
 	const PAYABLE = ['awaiting_payment', 'payment_rejected'];
+	// Paid, not yet delivered: an admin-delivered order needs its code sent to us.
+	const PAID = ['payment_submitted', 'under_review', 'payment_approved', 'fulfillment_pending', 'fulfillment_processing'];
 
 	let busy = $state(false);
 	let error = $state('');
@@ -21,6 +23,7 @@
 	const pendingWait = $derived(order.method === 'gamepass' && order.status === 'fulfillment_pending');
 	const failed = $derived(order.status === 'payment_rejected' || order.status === 'failed');
 	const art = $derived(done ? ART.success : pendingWait ? ART.pending : failed ? ART.error : ART.waiting);
+	const contactAdmin = $derived(order.method === 'robux_send' && PAID.includes(order.status));
 
 	async function pay() {
 		busy = true;
@@ -85,6 +88,17 @@
 			<dd><button type="button" class="lp-code" onclick={copy} aria-label="Код хуулах">{order.reference}<span>{copied ? '✓' : '⧉'}</span></button></dd>
 		</div>
 	</dl>
+
+	{#if contactAdmin}
+		<div class="lp-status is-ok lp-contact">
+			<strong>✓ Төлбөр амжилттай</strong>
+			<p>Захиалгын кодоо хуулаад манай Facebook хуудсанд илгээнэ үү. Админ шалгаад Robux-ыг тань шууд илгээнэ.</p>
+			<button type="button" class="lp-ghost lp-wide" onclick={copy}>{copied ? '✓ Хуулсан' : `Код хуулах · ${order.reference}`}</button>
+			{#if checkout.contactUrl}
+				<a class="lp-cta" href={checkout.contactUrl} target="_blank" rel="noopener noreferrer">Facebook хуудас руу очих</a>
+			{/if}
+		</div>
+	{/if}
 
 	{#if PAYABLE.includes(order.status)}
 		<button type="button" class="lp-cta" onclick={pay} disabled={busy}>{busy ? 'Нээж байна…' : `Төлөх · ${formatMnt(order.amountMnt)}`}</button>

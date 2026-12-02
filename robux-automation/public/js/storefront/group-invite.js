@@ -1,90 +1,55 @@
-// "Join our group" on the order screen.
+// "Join our group" — asked only when the buyer presses «Төлөх».
 //
-// Roblox pays group funds only to members of 14+ days, so the earlier a buyer
-// joins, the sooner Шуурхай opens for them. The buyer clicks through to the
-// group page and sends a join request; when they come back to this tab,
-// /group/membership accepts that request on the spot and the card turns into
-// the countdown.
+// The server checks membership before it opens the payment page
+// (/orders/:id/bonum-invoice). A buyer who is not in our Roblox group gets a
+// `group_join_required` refusal, and this dialog: join on Roblox, come back,
+// continue. The server accepts the pending join request on the retry, so the
+// second press goes straight through to payment.
 
-import { $ } from '../common/dom.js';
-import { request } from '../common/api.js';
+import { $, showResult, setLoading } from '../common/dom.js';
 
-let watching = false;
-let checking = false;
-let retries = 0;
-let retryTimer = null;
+let retryPay = null;
 
-function render(data) {
-  const card = $('group-invite');
-  if (!card) return;
-
-  if (!data?.success) {
-    card.hidden = true;
-    return;
-  }
-
-  if (!data.isMember) {
-    card.hidden = !data.groupUrl;
-    if (data.groupUrl) $('group-invite-link').href = data.groupUrl;
-    $('group-invite-link').hidden = false;
-    $('group-invite-text').textContent = watching
-      ? 'Нэгдэх хүсэлтээ илгээсний дараа энэ хуудас руу буцаж ирээрэй — бид шууд баталгаажуулна.'
-      : `Манай группд одоо нэгдвэл ${data.requiredDays || 14} хоногийн дараа Шуурхай цэнэглэлт нээгдэж, дараагийн захиалга шууд орно.`;
-    // Back on the page but no request yet — Roblox can take a few seconds to
-    // show it, or the buyer is still clicking. Look again for a minute.
-    if (watching && retries < 12) {
-      retries += 1;
-      clearTimeout(retryTimer);
-      retryTimer = setTimeout(checkGroupInvite, 5000);
-    }
-    return;
-  }
-
-  // A member: show where their clock stands only if we were the ones asking
-  // them to join — otherwise the card has nothing to say.
-  if (!watching) {
-    card.hidden = true;
-    return;
-  }
-  card.hidden = false;
-  $('group-invite-link').hidden = true;
-  $('group-invite-text').textContent = data.eligible
-    ? '✓ Группд нэгдсэн. Шуурхай цэнэглэлт нээлттэй.'
-    : `✓ Группд нэгдлээ. Шуурхай цэнэглэлт ${data.daysRemaining} хоногийн дараа нээгдэнэ.`;
-  watching = false;
+export function isGroupJoinRequired(error) {
+  return error?.data?.reason === 'group_join_required';
 }
 
-export async function checkGroupInvite() {
-  if (checking) return;
-  checking = true;
-  try {
-    render(await request('/group/membership'));
-  } catch {
-    // Not worth an error on the payment screen; the card just stays as it is.
-  } finally {
-    checking = false;
-  }
-}
-
-export function hideGroupInvite() {
-  watching = false;
-  clearTimeout(retryTimer);
-  const card = $('group-invite');
-  if (card) card.hidden = true;
+/**
+ * Opens the dialog. `retry` re-runs the payment; it should throw the same
+ * refusal again if the buyer still is not a member.
+ */
+export function openGroupJoinDialog(groupUrl, retry) {
+  const dialog = $('group-join-dialog');
+  if (!dialog) return;
+  retryPay = retry;
+  if (groupUrl) $('join-dialog-link').href = groupUrl;
+  $('group-join-result').hidden = true;
+  if (!dialog.open) dialog.showModal();
 }
 
 export function initGroupInvite() {
-  $('group-invite-link')?.addEventListener('click', () => {
-    watching = true;
-    retries = 0;
-    $('group-invite-text').textContent =
-      'Нэгдэх хүсэлтээ илгээсний дараа энэ хуудас руу буцаж ирээрэй — бид шууд баталгаажуулна.';
-  });
+  const dialog = $('group-join-dialog');
+  if (!dialog) return;
 
-  // Coming back from the Roblox tab is the moment the request exists.
-  const onReturn = () => {
-    if (watching && document.visibilityState === 'visible') checkGroupInvite();
-  };
-  document.addEventListener('visibilitychange', onReturn);
-  window.addEventListener('focus', onReturn);
+  $('group-join-close').addEventListener('click', () => dialog.close());
+
+  $('group-join-continue').addEventListener('click', async () => {
+    if (!retryPay) return;
+    const button = $('group-join-continue');
+    setLoading(button, true, 'Шалгаж байна…');
+    try {
+      await retryPay();
+      dialog.close();
+    } catch (error) {
+      showResult(
+        $('group-join-result'),
+        isGroupJoinRequired(error)
+          ? 'Таныг группд хараахан харагдахгүй байна. Roblox дээр Join дарсан эсэхээ шалгаад хэдэн секундийн дараа дахин оролдоно уу.'
+          : error.message,
+        true
+      );
+    } finally {
+      setLoading(button, false);
+    }
+  });
 }

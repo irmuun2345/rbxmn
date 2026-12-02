@@ -1,11 +1,13 @@
 // How this buyer's Robux will be delivered — the buyer picks one of three
 // named methods:
 //
-//   robux_send — Robux Send: the bot sends Robux to a friend. Capped.
-//   group      — Шуурхай цэнэглэлт: group payout. Only shown to returning
+//   group      — Шууд цэнэглэлт: group payout. Only shown to returning
 //                buyers, and locked with a countdown until their group
 //                membership matures.
-//   gamepass   — Хүлээлттэй цэнэглэлт: the bot buys the buyer's game pass;
+//   robux_send — Админтай холбогдож шууд цэнэглэх (Robux Send): the bot
+//                sends Robux to a friend; after paying, the buyer sends their
+//                order code to our Facebook page. Capped.
+//   gamepass   — Энгийн цэнэглэлт: the bot buys the buyer's game pass;
 //                Robux arrive after Roblox's pending period.
 //
 // Which methods exist for this buyer comes from /order/eligibility. The
@@ -52,20 +54,21 @@ export function orderBlockedReason() {
 
   if (state.method === 'group') {
     const group = state.methods?.group;
+    if (group?.newUser) return newUserGroupText(group);
     if (!group?.eligible) {
       return group?.isMember
-        ? `Шуурхай цэнэглэлт ${group.daysRemaining} хоногийн дараа нээгдэнэ. Одоохондоо өөр аргаар захиална уу.`
-        : 'Шуурхай цэнэглэлт ашиглахын тулд эхлээд манай группд нэгдэнэ үү.';
+        ? `Шууд цэнэглэлт ${group.daysRemaining} хоногийн дараа нээгдэнэ. Одоохондоо өөр аргаар захиална уу.`
+        : 'Шууд цэнэглэлт ашиглахын тулд эхлээд манай группд нэгдэнэ үү.';
     }
     return null;
   }
 
   if (state.method === 'robux_send') {
     const send = state.methods?.robuxSend;
-    if (!send?.available) return 'Robux Send одоогоор боломжгүй байна. Өөр аргаар захиална уу.';
+    if (!send?.available) return 'Энэ арга одоогоор боломжгүй байна. Өөр аргаар захиална уу.';
     const robux = selectedPackageRobux();
     if (robux && robux > send.orderLimit) {
-      return `Robux Send-ээр одоогоор ${formatNumber(send.orderLimit)} Robux хүртэл авах боломжтой. Жижиг багц сонгоно уу.`;
+      return `Энэ аргаар одоогоор ${formatNumber(send.orderLimit)} Robux хүртэл авах боломжтой. Жижиг багц сонгоно уу.`;
     }
     if (state.robuxSendFriend !== true) {
       return 'Эхлээд bot-ыг Roblox дээр найзаар нэмээд «Шалгах» дарна уу.';
@@ -240,7 +243,16 @@ function renderSupportLinks(url) {
   });
 }
 
-// Шуурхай: the countdown, or the join link for someone not yet in the group.
+// Шууд is closed to new accounts: it opens 14 days after this account's first
+// delivered order on our site.
+function newUserGroupText(group) {
+  const days = group.requiredDays || 14;
+  return group.hasPurchase
+    ? `Шууд цэнэглэлт ${group.purchaseDaysRemaining} хоногийн дараа нээгдэнэ (анхны худалдан авалтаас хойш ${days} хоног).`
+    : `Шинэ хэрэглэгчид боломжгүй. Энэ аккаунтаар манай сайтаас Robux худалдан авснаас хойш ${days} хоногийн дараа нээгдэнэ.`;
+}
+
+// Шууд: the countdown, or the join link for someone not yet in the group.
 function renderGroupFields(group) {
   const card = document.querySelector('#method-picker [data-method="group"]');
   card.hidden = !group?.visible;
@@ -248,11 +260,17 @@ function renderGroupFields(group) {
 
   const note = card.querySelector('[data-method-note]');
   card.classList.toggle('is-locked', !group.eligible);
+  card.setAttribute('aria-disabled', String(!group.eligible));
   const join = $('group-join-link');
-  join.hidden = Boolean(group.isMember) || !group.groupUrl;
+  join.hidden = Boolean(group.newUser) || Boolean(group.isMember) || !group.groupUrl;
   if (group.groupUrl) join.href = group.groupUrl;
 
-  if (group.eligible) {
+  if (group.newUser) {
+    note.textContent = group.hasPurchase
+      ? `🔒 ${group.purchaseDaysRemaining} хоногийн дараа нээгдэнэ`
+      : '🔒 Шинэ хэрэглэгчид боломжгүй';
+    $('group-status-text').textContent = newUserGroupText(group);
+  } else if (group.eligible) {
     note.textContent = 'Группээр шууд орно';
     $('group-status-text').textContent = 'Таны аккаунт бэлэн. Төлбөр баталгаажмагц Robux шууд орно.';
   } else if (group.isMember) {
@@ -262,7 +280,7 @@ function renderGroupFields(group) {
   } else {
     note.textContent = '🔒 Группд нэгдэх шаардлагатай';
     $('group-status-text').textContent =
-      `Манай группд нэгдээд ${group.requiredDays || 14} хоногийн дараа Шуурхай цэнэглэлт нээгдэнэ.`;
+      `Манай группд нэгдээд ${group.requiredDays || 14} хоногийн дараа Шууд цэнэглэлт нээгдэнэ.`;
   }
 }
 
@@ -274,7 +292,17 @@ function renderRobuxSendFields(send) {
   if (send.botProfileUrl) $('robux-send-bot-link').href = send.botProfileUrl;
   $('robux-send-limit-text').textContent = send.available
     ? `Нэг удаад ${formatNumber(send.orderLimit)} Robux хүртэл · энэ сард танд ${formatNumber(send.buyerRemaining)} Robux үлдсэн.`
-    : 'Robux Send одоогоор дүүрсэн байна. Өөр аргаар захиална уу.';
+    : 'Энэ арга одоогоор дүүрсэн байна. Өөр аргаар захиална уу.';
+}
+
+// Once the bot is a friend there is nothing left to do here: the add-friend
+// and «Шалгах» buttons go away and «Найз боллоо» stays, highlighted.
+function renderFriendConfirmed() {
+  const result = $('robux-send-result');
+  $('robux-send-actions').hidden = true;
+  result.textContent = '✓ Найз боллоо. Одоо захиалга үүсгэж болно.';
+  result.className = 'notice success';
+  result.hidden = false;
 }
 
 // Asks the server whether the buyer is friends with the bot. The server also
@@ -289,9 +317,10 @@ async function checkRobuxSendFriend({ announce = false } = {}) {
       state.methods.robuxSend = { ...state.methods.robuxSend, ...data };
       renderRobuxSendFields(state.methods.robuxSend);
     }
-    if (announce) {
-      if (data.isFriend) showResult(result, 'Найз боллоо. Одоо захиалга үүсгэж болно.');
-      else if (data.isFriend === false) showResult(result, 'Bot-тай найз болоогүй байна. Найзын хүсэлт илгээгээд дахин шалгана уу.', true);
+    if (data.isFriend) renderFriendConfirmed();
+    else $('robux-send-actions').hidden = false;
+    if (!data.isFriend && announce) {
+      if (data.isFriend === false) showResult(result, 'Bot-тай найз болоогүй байна. Найзын хүсэлт илгээгээд дахин шалгана уу.', true);
       else showResult(result, 'Roblox хариу өгсөнгүй. Дахин оролдоно уу.', true);
     }
   } catch (error) {
@@ -300,8 +329,8 @@ async function checkRobuxSendFriend({ announce = false } = {}) {
   updateCreateButtonState();
 }
 
-// Which method is selected when the panel first draws: Шуурхай if it is open
-// (no wait, no cap), else Robux Send, else the game pass.
+// Which method is selected when the panel first draws: Шууд (group) if it is
+// open (no wait, no cap), else Шуурхай (Robux Send), else the game pass.
 function defaultMethod(methods) {
   if (methods.group?.visible && methods.group.eligible) return 'group';
   if (methods.robuxSend?.available) return 'robux_send';
@@ -349,6 +378,11 @@ export function initFulfilment() {
   $('method-picker').addEventListener('click', (event) => {
     const card = event.target.closest('[data-method]');
     if (!card || card.hidden) return;
+    // Greyed out for new accounts: not pickable, just says why.
+    if (card.dataset.method === 'group' && state.methods?.group?.newUser) {
+      showResult($('create-result'), newUserGroupText(state.methods.group), true);
+      return;
+    }
     setMethod(card.dataset.method);
   });
 

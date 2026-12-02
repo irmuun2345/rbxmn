@@ -7,7 +7,9 @@
 const bonum = require('../services/bonum');
 const orders = require('../services/orders');
 const { applyConfirmedPayment } = require('../services/payments');
-const { attemptGroupDelivery } = require('../services/group-delivery');
+const { attemptGroupDelivery, admitUserJoinRequest } = require('../services/group-delivery');
+const { checkEligibility, checkPurchaseUnlock } = require('../services/group-eligibility');
+const { contactUrl } = require('../services/manual-route');
 const { describeDeliveryFailure } = require('../services/delivery-errors');
 const { ORDER_STATUS } = require('../services/order-status');
 
@@ -40,10 +42,55 @@ class PaymentController {
     }
   }
 
+  // The check that runs when a buyer presses «Төлөх», before the payment page
+  // opens. Every buyer has to be in our Roblox group to pay. A member who can
+  // already be paid out by the group (first purchase 14+ days ago, and in the
+  // group 14+ days) is moved onto the group payout, so the webhook delivers it
+  // straight away.
+  //
+  // Roblox being unreachable must not stop a sale, so any failure here lets
+  // the payment through unchanged.
+  async groupGateBeforePayment(order) {
+    if (!['robux_send', 'gamepass', 'group'].includes(order.delivery_method)) return {};
+    try {
+      const groupId = await new Promise((resolve, reject) => {
+        this.dbHelpers.getSetting('group_id', (error, row) => (error ? reject(error) : resolve(row?.value || '')));
+      });
+      if (!groupId) return {};
+      const user = await new Promise((resolve, reject) => {
+        this.dbHelpers.getUserById(order.user_id, (error, row) => (error ? reject(error) : resolve(row)));
+      });
+      if (!user?.roblox_id) return {};
+
+      // A join request sent a moment ago is accepted here, so "join, come
+      // back, press pay" works on the first try.
+      await admitUserJoinRequest(this.dbHelpers, user, groupId);
+      const eligibility = await checkEligibility(this.dbHelpers, user, groupId);
+      if (!eligibility.isMember) {
+        return { joinRequired: true, groupUrl: `https://www.roblox.com/communities/${groupId}` };
+      }
+
+      if (order.delivery_method !== 'group' && eligibility.eligible) {
+        const purchase = await checkPurchaseUnlock(this.dbHelpers, order.user_id);
+        if (purchase.unlocked) {
+          await new Promise((resolve, reject) => {
+            this.dbHelpers.switchOrderToGroup(order.id, (error) => (error ? reject(error) : resolve()));
+          });
+          console.log(`Order #${order.id} moved from ${order.delivery_method} to group payout before payment.`);
+        }
+      }
+      return {};
+    } catch (error) {
+      console.error(`Group check before payment for order #${order.id} failed:`, error.message);
+      return {};
+    }
+  }
+
   // GET /payments/methods — whether the storefront can take payment at all,
-  // and whether it is the test checkout. Booleans only.
+  // and whether it is the test checkout. Also where buyers contact us (our
+  // Facebook page) after paying for an admin-delivered order.
   getPaymentMethods(req, res) {
-    res.json({ success: true, bonum: bonum.isConfigured(), mock: bonum.isMock() });
+    res.json({ success: true, bonum: bonum.isConfigured(), mock: bonum.isMock(), contactUrl: contactUrl() });
   }
 
   // Where Bonum sends the browser after checkout. Derived from the request
@@ -99,6 +146,16 @@ class PaymentController {
         return res.status(409).json({
           success: false,
           error: 'Энэ захиалга төлбөр хүлээх төлөвт биш байна.'
+        });
+      }
+
+      const gate = await this.groupGateBeforePayment(order);
+      if (gate.joinRequired) {
+        return res.status(409).json({
+          success: false,
+          error: 'Төлбөр төлөхийн өмнө манай Roblox группд нэгдэнэ үү.',
+          reason: 'group_join_required',
+          groupUrl: gate.groupUrl
         });
       }
 
@@ -215,8 +272,15 @@ class PaymentController {
   // On a deployed site anyone could press "pay" on the test checkout and get
   // Robux for nothing, so there it only works for a signed-in admin. Locally
   // (NODE_ENV not production) anyone can, which is the point of testing.
+  //
+  // BONUM_MOCK_OPEN=1 opens it to every visitor on the deployed site too, for
+  // testing with fresh buyer accounts on other devices. DANGEROUS while set:
+  // anyone can mark an order paid and receive real Robux. Turn it off as soon
+  // as testing ends. It only matters while BONUM_MOCK=1 — with real Bonum
+  // keys configured the mock checkout does not exist at all.
   mockPayAllowed(req) {
     if (process.env.NODE_ENV !== 'production') return true;
+    if (String(process.env.BONUM_MOCK_OPEN || '').trim() === '1') return true;
     return Boolean(req.session && req.session.adminId);
   }
 
@@ -273,7 +337,6 @@ class PaymentController {
           <button class="btn" type="submit">Төлсөн гэж үзэх</button>
         </form>`
       : '<p>Туршилтын төлбөрийг зөвхөн админ хийнэ. Энэ хөтчөөр /admin-login.html-д нэвтэрнэ үү.</p>';
-
     this.renderMockPage(res, {
       title: 'Туршилтын төлбөр',
       body: `<span class="tag">ТУРШИЛТ · ЖИНХЭНЭ МӨНГӨ ОРОХГҮЙ</span>
@@ -300,6 +363,9 @@ class PaymentController {
     const amount = String(req.body?.amount || '');
     if (!bonum.verifyMockInvoice(tx, amount, String(req.body?.sig || ''))) {
       return res.status(400).type('text').send('Invalid invoice');
+    }
+    if (process.env.NODE_ENV === 'production' && !(req.session && req.session.adminId)) {
+      console.warn(`Mock payment for ${tx} by a non-admin (BONUM_MOCK_OPEN=1)`);
     }
 
     const { raw, signature } = bonum.buildMockPaidWebhook({ transactionId: tx, amountMnt: amount });

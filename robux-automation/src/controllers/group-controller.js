@@ -1,7 +1,7 @@
-const { checkEligibility } = require('../services/group-eligibility');
+const { checkEligibility, checkPurchaseUnlock } = require('../services/group-eligibility');
 const { admitUserJoinRequest } = require('../services/group-delivery');
 const { isGamePassRouteEnabled } = require('../services/gamepass-route');
-const { messengerUrl } = require('../services/manual-route');
+const { messengerUrl, contactUrl } = require('../services/manual-route');
 const robuxSend = require('../services/robux-send');
 
 // Where a buyer goes when the group payout cannot serve them yet. The Game
@@ -103,27 +103,23 @@ class GroupController {
     }
   }
 
-  hasCompletedOrder(userId) {
-    return new Promise((resolve, reject) => {
-      this.dbHelpers.hasCompletedOrder(userId, (error, found) => (error ? reject(error) : resolve(found)));
-    });
-  }
-
   // The three named methods the storefront offers, and what each needs.
   //
-  //   gamepass  — Хүлээлттэй цэнэглэлт
-  //   group     — Шуурхай цэнэглэлт: only shown to returning buyers (≥1
-  //               completed order), locked with a countdown until the group
+  //   gamepass  — Энгийн цэнэглэлт
+  //   group     — Шууд цэнэглэлт: always shown, but greyed out for new
+  //               accounts until their first delivered order is 14 days old
+  //               (`newUser`), then locked with a countdown until the group
   //               membership clock matures
-  //   robuxSend — Robux Send: bot sends to a friend, capped
+  //   robuxSend — Админтай холбогдож шууд цэнэглэх (Robux Send): bot sends to
+  //               a friend, capped
   //
   // Robux Send's friend check is not done here (it costs a Roblox call per
   // page load); the client asks /robux-send/status when the buyer picks it.
   async describeMethods(req, user) {
     const gamepass = this.describeGamepassAvailability(req);
 
-    const [returning, groupId, usage, bot] = await Promise.all([
-      this.hasCompletedOrder(user.id),
+    const [purchase, groupId, usage, bot] = await Promise.all([
+      checkPurchaseUnlock(this.dbHelpers, user.id),
       this.getSettingValue('group_id'),
       robuxSend.getUsage(this.dbHelpers, user.id),
       new Promise((resolve, reject) => {
@@ -133,7 +129,17 @@ class GroupController {
 
     let group = { visible: false };
     let eligibility = null;
-    if (returning && groupId) {
+    if (groupId && !purchase.unlocked) {
+      // No Roblox call: nothing about the group matters until this opens.
+      group = {
+        visible: true,
+        eligible: false,
+        newUser: true,
+        hasPurchase: purchase.hasPurchase,
+        requiredDays: purchase.requiredDays,
+        purchaseDaysRemaining: purchase.daysRemaining
+      };
+    } else if (groupId) {
       try {
         await admitUserJoinRequest(this.dbHelpers, user, groupId);
         eligibility = await checkEligibility(this.dbHelpers, user, groupId);
@@ -194,6 +200,7 @@ class GroupController {
         // Messenger is the help desk now, not a delivery route.
         supportUrl: messengerUrl(),
         messengerUrl: messengerUrl(),
+        contactUrl: contactUrl(),
         gamepass: methods.gamepass
       });
     } catch (error) {
@@ -204,6 +211,7 @@ class GroupController {
         methods: null,
         supportUrl: messengerUrl(),
         messengerUrl: messengerUrl(),
+        contactUrl: contactUrl(),
         reason: 'eligibility_check_failed'
       });
     }

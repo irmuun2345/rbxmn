@@ -10,6 +10,7 @@
 	import MethodList from './checkout/MethodList.svelte';
 	import OrderView from './checkout/OrderView.svelte';
 	import DemoPanel from './checkout/DemoPanel.svelte';
+	import JoinPrompt from './checkout/JoinPrompt.svelte';
 	import { formatNumber } from '../../public/js/common/format.js';
 
 	let busy = $state(false);
@@ -87,5 +88,7 @@
 		{/if}
 	{/if}
 </div>
+
+<JoinPrompt />
 
 {#if checkout.demo}<DemoPanel />{/if}

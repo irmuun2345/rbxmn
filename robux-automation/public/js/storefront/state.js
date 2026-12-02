@@ -19,8 +19,8 @@ export const state = {
   // The linked Roblox username. Only used to label the Messenger hand-off.
   username: '',
 
-  // Fulfilment method the buyer picked: 'robux_send' (Robux Send), 'group'
-  // (Шуурхай) or 'gamepass' (Хүлээлттэй). Null until /order/eligibility
+  // Fulfilment method the buyer picked: 'group' (Шууд), 'robux_send'
+  // (Шуурхай) or 'gamepass' (Энгийн). Null until /order/eligibility
   // answers. See fulfilment.js.
   method: null,
   // /order/eligibility's `methods`: what each method offers this buyer.

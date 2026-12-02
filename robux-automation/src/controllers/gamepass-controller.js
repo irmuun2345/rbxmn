@@ -5,7 +5,7 @@ const { evaluateReadiness, readinessMessage, requiredMinimumAge, parseAgeRating 
 const { freshAccessToken } = require('../services/roblox-token');
 const { priceForPackage } = require('../services/pricing');
 const { generateUniqueReference } = require('../services/payment-reference');
-const { checkEligibility } = require('../services/group-eligibility');
+const { checkEligibility, checkPurchaseUnlock } = require('../services/group-eligibility');
 const referrals = require('../services/referrals');
 const { ORDER_STATUS } = require('../services/order-status');
 const robuxSend = require('../services/robux-send');
@@ -543,15 +543,15 @@ class GamePassController {
         });
       }
 
-      // Шуурхай is a returning-buyer perk: it only opens once this account
-      // has had at least one order delivered by any method.
-      const returning = await new Promise((resolve, reject) => {
-        this.dbHelpers.hasCompletedOrder(req.session.userId, (error, found) => (error ? reject(error) : resolve(found)));
-      });
-      if (!returning) {
+      // Шууд (group payout) is not for new accounts: it opens once this
+      // account's first delivered order on our site is 14 days old.
+      const purchase = await checkPurchaseUnlock(this.dbHelpers, req.session.userId);
+      if (!purchase.unlocked) {
         return res.status(403).json({
           success: false,
-          error: 'Шуурхай цэнэглэлт өмнө нь худалдан авалт хийсэн хэрэглэгчдэд нээгддэг. Эхний захиалгаа өөр аргаар хийнэ үү.',
+          error: purchase.hasPurchase
+            ? `Шууд цэнэглэлт ${purchase.daysRemaining} хоногийн дараа нээгдэнэ. Одоохондоо өөр аргаар захиална уу.`
+            : `Шууд цэнэглэлт шинэ хэрэглэгчид боломжгүй. Энэ аккаунтаар манай сайтаас Robux авснаас хойш ${purchase.requiredDays} хоногийн дараа нээгдэнэ.`,
           reason: 'first_order'
         });
       }

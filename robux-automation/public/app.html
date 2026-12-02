@@ -3,38 +3,39 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#202120">
+  <meta name="theme-color" content="#f2f6ff">
   <title>Миний хэсэг — rbxmn</title>
   <meta name="description" content="Robux захиалах, захиалгаа хянах, бэлгийн карт болон урилгын кодоо удирдах хэсэг.">
   <meta name="robots" content="noindex">
-  <link rel="icon" href="/img/favicon.png?v=2" type="image/png" sizes="96x96">
+  <link rel="icon" href="/img/favicon-lp.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/img/logo-mark.png?v=2">
+  <!-- Mono face for order codes only; the text face (Nunito) ships in /dist. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-  <!-- Same two-layer stack as the public pages: main-menu.css is the design
-       system, app.css dresses the signed-in half — including the class names
-       the existing JS modules emit at runtime. -->
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <!-- main-menu.css is the reset and the sign-in sheet, app.css lays out the
+       workspace (including the class names the JS modules emit at runtime),
+       and /dist/app.css — built from web/app.ts — puts it on the same light
+       theme as the landing page. -->
   <link rel="stylesheet" href="/css/main-menu.css">
   <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/dist/app.css">
 </head>
-<body>
-  <div class="mm-glow" aria-hidden="true"></div>
+<body class="lp">
+  <div class="lp-dots" id="dots" aria-hidden="true"></div>
   <a class="mm-skip" href="#workspace">Үндсэн хэсэг рүү очих</a>
 
-  <header class="mm-top">
-    <a class="mm-brand" href="/" aria-label="rbxmn нүүр">
-      <img src="/img/logo-mark.png" alt="" width="52" height="52">
-    </a>
+  <header class="lp-top">
+    <a class="lp-word" href="/" aria-label="rbxmn нүүр">rbxmn<span aria-hidden="true">.</span></a>
+
+    <nav class="lp-nav" aria-label="Хуудсууд">
+      <a href="/#checkout">Robux цэнэглэх</a>
+      <a href="/giftcards">Бэлгийн карт</a>
+      <a href="/promos">Урамшуулал</a>
+    </nav>
 
     <div class="mm-top-actions">
-      <a class="mm-bell" id="bell" href="/promos" aria-label="Урамшуулал">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M18 9a6 6 0 0 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"/>
-          <path d="M13.7 20a2 2 0 0 1-3.4 0"/>
-        </svg>
-        <span class="mm-pip" id="bell-pip" hidden></span>
-      </a>
+      <span class="mm-pip" id="bell-pip" hidden></span>
 
       <!-- Account lives in the header rather than taking a tab of its own: it
            is something you check, not something you do. -->
@@ -149,22 +150,24 @@
               <div class="field">
                 <label id="method-picker-label">Хүлээн авах арга</label>
                 <div class="method-picker" id="method-picker" role="radiogroup" aria-labelledby="method-picker-label">
-                  <button type="button" class="method-card" role="radio" aria-checked="false" data-method="robux_send" hidden>
-                    <strong>Robux Send</strong>
-                    <small>Яаралтай · Bot-оос шууд илгээнэ</small>
-                  </button>
+                  <!-- Same names, order and timings as the landing page's
+                       checkout (web/home/checkout/store.svelte.ts). -->
                   <button type="button" class="method-card" role="radio" aria-checked="false" data-method="group" hidden>
-                    <strong>Шуурхай цэнэглэлт</strong>
+                    <strong>Шууд цэнэглэлт</strong>
                     <small data-method-note>Группээр шууд орно</small>
                   </button>
+                  <button type="button" class="method-card" role="radio" aria-checked="false" data-method="robux_send" hidden>
+                    <strong>Админтай холбогдож шууд цэнэглэх</strong>
+                    <small>Robux Send · 5–15 минутад</small>
+                  </button>
                   <button type="button" class="method-card" role="radio" aria-checked="false" data-method="gamepass" hidden>
-                    <strong>Хүлээлттэй цэнэглэлт</strong>
-                    <small>Gamepass · 5–7 хоногийн дараа орно</small>
+                    <strong>Энгийн цэнэглэлт</strong>
+                    <small>Gamepass · 6–7 хоногийн дараа</small>
                   </button>
                 </div>
               </div>
 
-              <!-- Шуурхай: only for returning buyers, locked until the group
+              <!-- Шууд: only for returning buyers, locked until the group
                    membership clock matures. -->
               <div class="calc-card field-spaced" id="method-group-fields" hidden>
                 <p class="hint" id="group-status-text"></p>
@@ -174,9 +177,9 @@
 
               <!-- Robux Send: friend the bot, then the bot sends. -->
               <div class="calc-card field-spaced" id="method-robux-send-fields" hidden>
-                <p class="hint">1. Манай bot аккаунтыг Roblox дээр найзаар нэмнэ. 2. «Шалгах» дарна. 3. Төлбөр баталгаажмагц Robux шууд ирнэ.</p>
+                <p class="hint">1. Манай bot аккаунтыг Roblox дээр найзаар нэмнэ. 2. «Шалгах» дарна. 3. Төлбөрөө төлөөд захиалгын кодоо манай Facebook хуудсанд илгээнэ.</p>
                 <p class="hint" id="robux-send-limit-text"></p>
-                <div class="setup-actions">
+                <div class="setup-actions" id="robux-send-actions">
                   <a class="btn btn-ghost btn-sm" id="robux-send-bot-link" href="#" target="_blank" rel="noopener noreferrer">Bot-ыг найзаар нэмэх</a>
                   <button class="btn btn-primary btn-sm" type="button" id="robux-send-check">Шалгах</button>
                 </div>
@@ -289,13 +292,15 @@
 
               <p id="payment-result" class="notice" role="status" aria-live="polite" hidden></p>
 
-              <!-- Shown to buyers who are not in the group yet. Joining now
-                   starts Roblox's 14-day clock, so Шуурхай is open by their
-                   next order. The request is accepted as soon as they return. -->
-              <div class="calc-card field-spaced" id="group-invite" hidden>
-                <p class="hint" id="group-invite-text">Манай группд одоо нэгдвэл 14 хоногийн дараа Шуурхай цэнэглэлт нээгдэж, дараагийн захиалга шууд орно.</p>
-                <a class="btn btn-ghost btn-sm full field-spaced" id="group-invite-link" href="#"
-                   target="_blank" rel="noopener noreferrer">Группд нэгдэх</a>
+              <!-- Admin-delivered (Robux Send) orders, once paid: the buyer
+                   sends their order code to our Facebook page. Filled in by
+                   contact-admin.js. -->
+              <div class="calc-card field-spaced contact-admin" id="contact-admin" hidden>
+                <strong class="contact-admin-title">✓ Төлбөр амжилттай</strong>
+                <p class="hint">Захиалгын кодоо хуулаад манай Facebook хуудсанд илгээнэ үү. Админ шалгаад Robux-ыг тань шууд илгээнэ.</p>
+                <button type="button" class="btn btn-ghost full field-spaced" id="contact-admin-copy">Код хуулах</button>
+                <a class="btn btn-primary full field-spaced" id="contact-admin-link" href="#"
+                   target="_blank" rel="noopener noreferrer">Facebook хуудас руу очих</a>
               </div>
 
               <!-- The order does not vanish when this is pressed: it keeps its
@@ -316,6 +321,10 @@
           <div class="panel-head">
             <h2 class="h3">Миний захиалгууд</h2>
           </div>
+
+          <!-- Summary of everything below: totals, the order still open, and
+               when Шууд цэнэглэлт opens. Drawn by orders.js. -->
+          <div class="orders-dashboard" id="orders-dashboard" hidden></div>
 
           <div class="list-toolbar">
             <div class="chip-row" id="order-filters" role="radiogroup" aria-label="Захиалгын шүүлтүүр"></div>
@@ -486,9 +495,13 @@
     </section>
   </main>
 
-  <footer class="page-foot">
-    <span>rbxmn — Robux-аа монгол төгрөгөөр.</span>
-    <nav class="page-foot-links" id="footer-nav-workspace" aria-label="Миний хэсэг">
+  <footer class="lp-footer">
+    <nav class="lp-footer-policy" aria-label="Нөхцөл">
+      <a href="/products">Бүтээгдэхүүн ба үнэ</a>
+      <a href="/delivery">Хүргэлтийн нөхцөл</a>
+      <a href="/refund">Буцаалт ба төлбөрийн нөхцөл</a>
+    </nav>
+    <nav id="footer-nav-workspace" aria-label="Миний хэсэг">
       <a href="#buy" data-tab-link="buy">Robux авах</a>
       <a href="#orders" data-tab-link="orders">Захиалгууд</a>
       <a href="#gift" data-tab-link="gift">Бэлгийн карт</a>
@@ -496,6 +509,7 @@
       <a href="#events" data-tab-link="events">Эвент</a>
       <a href="/faq">Асуулт</a>
     </nav>
+    <p>© rbxmn</p>
   </footer>
 
   <!-- Any row in Захиалгууд opens into this: the whole record of one purchase,
@@ -515,6 +529,21 @@
       <div class="detail-actions">
         <button class="btn btn-primary" type="button" id="order-detail-action" hidden></button>
         <button class="btn btn-ghost" type="button" id="order-detail-close">Хаах</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Opened by «Төлөх» when the server says the buyer is not in our Roblox
+       group yet. Payment does not open until they have joined. -->
+  <dialog class="detail-dialog" id="group-join-dialog" aria-labelledby="group-join-title">
+    <div class="detail-body">
+      <h2 class="h3" id="group-join-title">Манай группд нэгдэнэ үү</h2>
+      <p class="hint field-spaced">Төлбөр төлөхийн өмнө манай Roblox группд нэгдэх шаардлагатай. «Группд нэгдэх» дараад Roblox дээр <strong>Join</strong> дарна уу, дараа нь энд буцаж ирээд «Нэгдсэн, үргэлжлүүлэх» дарна.</p>
+      <p class="notice" id="group-join-result" role="status" aria-live="polite" hidden></p>
+      <div class="detail-actions">
+        <a class="btn btn-primary" id="join-dialog-link" href="#" target="_blank" rel="noopener noreferrer">Группд нэгдэх ↗</a>
+        <button class="btn btn-ghost" type="button" id="group-join-continue">Нэгдсэн, үргэлжлүүлэх</button>
+        <button class="btn btn-ghost" type="button" id="group-join-close">Хаах</button>
       </div>
     </div>
   </dialog>
@@ -554,5 +583,6 @@
        safe because the server never trusts the client. -->
   <script src="/shield.js"></script>
   <script type="module" src="/js/storefront/app.js"></script>
+  <script type="module" src="/dist/app.js"></script>
 </body>
 </html>

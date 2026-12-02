@@ -4,7 +4,7 @@
 // The status vocabulary this reads from lives in order-status-view.js, which
 // the history list shares — see the note at the top of that file.
 
-import { $, showResult, setLoading } from '../common/dom.js';
+import { $, showResult, setLoading, setHidden } from '../common/dom.js';
 import { request, jsonBody } from '../common/api.js';
 import { formatMnt, formatNumber } from '../common/format.js';
 import { state } from './state.js';
@@ -14,7 +14,8 @@ import { statusView } from './order-status-view.js';
 import { selectTab } from './tabs.js';
 import { reserveMessengerTab, renderMessengerHandoff, messengerLink, messengerText } from './messenger.js';
 import { setOnlinePayVisible, initOnlinePayButton } from './online-pay.js';
-import { checkGroupInvite, hideGroupInvite, initGroupInvite } from './group-invite.js';
+import { initGroupInvite, isGroupJoinRequired, openGroupJoinDialog } from './group-invite.js';
+import { initContactAdmin, renderContactAdmin } from './contact-admin.js';
 
 // Payment is offered for exactly the statuses the server's
 // /orders/:id/bonum-invoice accepts. Not while a payment is already being
@@ -88,8 +89,11 @@ function showPaymentPanel(data) {
   $('payment-result').hidden = true;
   $('payment-panel').hidden = false;
   $('payment-panel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  // Not in the group yet? Ask now — the 14-day clock is the slow part.
-  checkGroupInvite();
+  renderContactAdmin({
+    deliveryMethod: data.deliveryMethod,
+    status: data.status || 'awaiting_payment',
+    reference: data.paymentReference
+  });
   pollPaymentStatus(data.orderId, data.status || 'awaiting_payment');
 }
 
@@ -125,6 +129,13 @@ async function pollPaymentStatus(orderId, lastStatus) {
     const order = data.gamePasses.find((gamePass) => gamePass.id === orderId);
     const status = order?.status || lastStatus;
     const view = statusView(status);
+    if (order) {
+      renderContactAdmin({
+        deliveryMethod: order.delivery_method,
+        status,
+        reference: order.payment_reference
+      });
+    }
 
     if (status !== lastStatus) {
       $('payment-status').className = `badge ${view.badge}`;
@@ -171,12 +182,23 @@ export function resetOrderPanel() {
   $('create-form').hidden = false;
   $('payment-panel').hidden = true;
   $('create-result').hidden = true;
-  hideGroupInvite();
+  setHidden('contact-admin', true);
 }
 
 export function initOrder() {
-  initOnlinePayButton('', () => (state.orderId ? `/orders/${state.orderId}/bonum-invoice` : null));
+  // «Төлөх» checks group membership on the server first; a buyer who is not
+  // in the group is asked to join before the payment page opens.
+  initOnlinePayButton(
+    '',
+    () => (state.orderId ? `/orders/${state.orderId}/bonum-invoice` : null),
+    (error, retry) => {
+      if (!isGroupJoinRequired(error)) return false;
+      openGroupJoinDialog(error.data.groupUrl, retry);
+      return true;
+    }
+  );
   initGroupInvite();
+  initContactAdmin();
 
   // Leaves the finished order alone in the history and gives the buyer the
   // form back. Without it the only way to place a second order was a reload.

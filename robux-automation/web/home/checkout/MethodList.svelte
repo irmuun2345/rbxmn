@@ -35,10 +35,6 @@
 		}
 	}
 
-	const showJoin = $derived(
-		checkout.accessState === 'ready' && checkout.access && !checkout.access.group.unlocked && !checkout.access.group.member
-	);
-
 	function onKey(event: KeyboardEvent, index: number) {
 		if (!['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(event.key)) return;
 		event.preventDefault();
@@ -80,9 +76,11 @@
 			@{checkout.username} ·
 			{checkout.access.group.unlocked
 				? 'Шууд цэнэглэлт нээлттэй'
-				: checkout.access.group.member
-					? `Группийн гишүүн · ${checkout.access.group.daysRemaining} хоног үлдсэн`
-					: 'Группд нэгдээгүй'}
+				: checkout.access.group.newUser
+					? 'Шинэ хэрэглэгч'
+					: checkout.access.group.member
+						? `Группийн гишүүн · ${checkout.access.group.daysRemaining} хоног үлдсэн`
+						: 'Группд нэгдээгүй'}
 		{/if}
 	</div>
 
@@ -112,15 +110,4 @@
 			</button>
 		{/each}
 	</div>
-
-	{#if showJoin}
-		<div class="lp-join">
-			<img class="lp-join-art" src={ART.announce} alt="" width="1086" height="1448" />
-			<div>
-				<strong>Манай Roblox группд нэгдээрэй</strong>
-				<p>Нэгдсэнээс хойш 14 хоногийн дараа <b>Шууд цэнэглэлт</b> нээгдэж, дараагийн цэнэглэлт тань шууд орно.</p>
-			</div>
-			<button type="button" class="lp-ghost" onclick={() => checkout.joinGroup()}>Группд нэгдэх ↗</button>
-		</div>
-	{/if}
 {/if}

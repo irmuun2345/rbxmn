@@ -48,4 +48,5 @@ builds use the real endpoints.
   change; the page shows the one event-wide bonus today.
 - The live catalogue must contain the 100–400 packages for the grid to show
   them; packages are added in the admin dashboard.
-- `/app` still uses the old method names (Хүлээлттэй, Шуурхай for group).
+- ~~`/app` still uses the old method names~~ — done: `/app` is on the light
+  theme (`web/app.ts` → `/dist/app.css`) and uses Шууд / Шуурхай / Энгийн.

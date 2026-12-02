@@ -181,6 +181,28 @@ module.exports = (db) => ({
     );
   },
 
+  // When this buyer's first order was delivered, or null if none has been.
+  // Шууд (group payout) opens a fixed number of days after this.
+  getFirstCompletedOrderAt: (userId, callback) => {
+    db.get(
+      `SELECT MIN(COALESCE(completed_at, created_at)) AS first_at
+       FROM game_passes WHERE user_id = ? AND status = ?`,
+      [userId, ORDER_STATUS.COMPLETED],
+      (err, row) => callback(err, row?.first_at || null)
+    );
+  },
+
+  // Moves an unpaid order onto the group payout. Only while nothing has been
+  // paid, so a payment can never land on an order whose route changed under it.
+  switchOrderToGroup: (orderId, callback) => {
+    db.run(
+      `UPDATE game_passes SET delivery_method = 'group'
+       WHERE id = ? AND status IN (?, ?) AND delivery_method IN ('robux_send', 'gamepass')`,
+      [orderId, ORDER_STATUS.AWAITING_PAYMENT, ORDER_STATUS.PAYMENT_REJECTED],
+      function onSwitched(err) { callback(err, { changes: this?.changes ?? 0 }); }
+    );
+  },
+
   // Robux committed to Robux Send since `sinceIso`, for one buyer or (with a
   // null userId) for the bot as a whole. Counted from order creation, so the
   // budget is reserved before payment and can never be oversold. An unpaid

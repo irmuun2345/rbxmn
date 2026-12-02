@@ -8,16 +8,25 @@
 import { $, showResult, setLoading } from '../common/dom.js';
 import { request } from '../common/api.js';
 
-// One lookup per page load: whether the server can take payment at all.
+// One lookup per page load: whether the server can take payment at all, and
+// where buyers contact us (our Facebook page).
 let methodsPromise = null;
 
-export function onlinePaymentAvailable() {
+function paymentInfo() {
   if (!methodsPromise) {
     methodsPromise = request('/payments/methods')
-      .then((data) => Boolean(data.bonum))
-      .catch(() => false);
+      .then((data) => ({ bonum: Boolean(data.bonum), contactUrl: data.contactUrl || null }))
+      .catch(() => ({ bonum: false, contactUrl: null }));
   }
   return methodsPromise;
+}
+
+export function onlinePaymentAvailable() {
+  return paymentInfo().then((info) => info.bonum);
+}
+
+export function contactUrl() {
+  return paymentInfo().then((info) => info.contactUrl);
 }
 
 /**
@@ -42,11 +51,24 @@ function isSafeCheckoutLink(link) {
   return /^https:\/\//i.test(value) || /^\/payments\/bonum\/mock-checkout\?/.test(value);
 }
 
+// Asks the server for the checkout link and goes there. Throws on refusal.
+async function openCheckout(url) {
+  const data = await request(url, { method: 'POST' }, 'Төлбөрийн хуудас нээж чадсангүй.');
+  if (!isSafeCheckoutLink(data.followUpLink)) {
+    throw new Error('Төлбөрийн хуудас нээж чадсангүй.');
+  }
+  // Same tab: Bonum sends the buyer back when they finish, where the
+  // order's status will already reflect the webhook.
+  window.location.assign(data.followUpLink);
+}
+
 /**
  * Wires a "pay" button. `invoiceUrl()` returns the endpoint for the current
- * order/gift card, or null when there is none.
+ * order/gift card, or null when there is none. `onRefused(error, retry)`, if
+ * given, may take over a refusal (return true) — the order page uses it to
+ * ask the buyer to join the group first; `retry` tries the payment again.
  */
-export function initOnlinePayButton(prefix, invoiceUrl) {
+export function initOnlinePayButton(prefix, invoiceUrl, onRefused = null) {
   const button = $(`${prefix}online-pay-btn`);
   if (!button) return;
 
@@ -58,18 +80,14 @@ export function initOnlinePayButton(prefix, invoiceUrl) {
       return;
     }
 
-    setLoading(button, true, 'Төлбөрийн хуудас нээж байна…');
+    result.hidden = true;
+    setLoading(button, true, 'Шалгаж байна…');
     try {
-      const data = await request(url, { method: 'POST' }, 'Төлбөрийн хуудас нээж чадсангүй.');
-      if (!isSafeCheckoutLink(data.followUpLink)) {
-        throw new Error('Төлбөрийн хуудас нээж чадсангүй.');
-      }
-      // Same tab: Bonum sends the buyer back to /app#orders when they finish,
-      // where the order's status will already reflect the webhook.
-      window.location.assign(data.followUpLink);
+      await openCheckout(url);
     } catch (error) {
-      showResult(result, error.message, true);
       setLoading(button, false);
+      if (onRefused?.(error, () => openCheckout(url))) return;
+      showResult(result, error.message, true);
     }
   });
 

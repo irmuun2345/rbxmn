@@ -355,6 +355,36 @@ select:focus-visible { border-color: var(--green); }
   color: #e5a091;
 }
 
+.notice.success {
+  border-color: rgba(63, 170, 77, 0.55);
+  background: rgba(63, 170, 77, 0.14);
+  color: var(--green-soft);
+  font-weight: 700;
+}
+
+/* ---------- contact admin after paying (Robux Send) ---------- */
+
+.contact-admin { border-color: rgba(63, 170, 77, 0.55); }
+.contact-admin-title { display: block; margin-bottom: 0.35rem; color: var(--green-soft); }
+
+/* ---------- order dashboard (Захиалгууд) ---------- */
+
+.orders-dashboard { display: grid; gap: 0.75rem; margin-bottom: 1rem; }
+.orders-dashboard .stat-grid { margin-top: 0; }
+.dash-active {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.8rem 0.95rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-card);
+}
+.dash-active-main { display: grid; gap: 0.15rem; }
+.dash-active-main small { color: var(--muted); font-size: 0.78rem; }
+.dash-unlock { color: var(--muted); font-size: 0.82rem; }
+
 /* ---------- experience setup checklist ---------- */
 
 .gamepass-setup {
@@ -541,7 +571,8 @@ select:focus-visible { border-color: var(--green); }
   border-color: var(--green);
   background: rgba(63, 170, 77, 0.12);
 }
-.method-card.is-locked { opacity: 0.6; }
+.method-card.is-locked { opacity: 0.55; filter: grayscale(1); }
+.method-card.is-locked[aria-disabled="true"]:not([aria-checked="true"]) { cursor: not-allowed; }
 
 /* "or pay by bank transfer" — a rule with the words sitting on it. */
 .pay-divider {
