@@ -47,19 +47,20 @@ class PaymentController {
   }
 
   // Where Bonum sends the browser after checkout. Derived from the request
-  // unless PUBLIC_BASE_URL pins it. The Orders tab is where the status lands
-  // once the webhook has approved the payment.
-  returnUrl(req) {
+  // unless PUBLIC_BASE_URL pins it. Robux orders go back to the front door's
+  // checkout, which resumes the open order and tracks it; gift cards go to
+  // the Orders tab, where their code appears.
+  returnUrl(req, path = bonum.MOCK_RETURN_PATHS[1]) {
     const base = (process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
-    return `${base}/app#orders`;
+    return `${base}${path}`;
   }
 
-  async startBonumCheckout(res, { reference, amountMnt }, req) {
+  async startBonumCheckout(res, { reference, amountMnt, returnPath }, req) {
     try {
       const invoice = await bonum.createInvoice({
         reference,
         amountMnt,
-        returnUrl: this.returnUrl(req)
+        returnUrl: this.returnUrl(req, returnPath)
       });
       res.json({ success: true, followUpLink: invoice.followUpLink, invoiceId: invoice.invoiceId });
     } catch (error) {
@@ -103,7 +104,8 @@ class PaymentController {
 
       await this.startBonumCheckout(res, {
         reference: order.payment_reference,
-        amountMnt: order.amount_mnt
+        amountMnt: order.amount_mnt,
+        returnPath: bonum.MOCK_RETURN_PATHS[0]
       }, req);
     } catch (error) {
       console.error('Bonum order invoice error:', error);
@@ -260,12 +262,14 @@ class PaymentController {
     }
 
     const reference = bonum.referenceFromTransactionId(tx) || tx;
+    const back = bonum.mockReturnPath(req.query.back);
     const allowed = this.mockPayAllowed(req);
     const action = allowed
       ? `<form method="post" action="/payments/bonum/mock-checkout/pay">
           <input type="hidden" name="tx" value="${escapeHtml(tx)}">
           <input type="hidden" name="amount" value="${escapeHtml(amount)}">
           <input type="hidden" name="sig" value="${escapeHtml(sig)}">
+          <input type="hidden" name="back" value="${escapeHtml(back)}">
           <button class="btn" type="submit">Төлсөн гэж үзэх</button>
         </form>`
       : '<p>Туршилтын төлбөрийг зөвхөн админ хийнэ. Энэ хөтчөөр /admin-login.html-д нэвтэрнэ үү.</p>';
@@ -277,7 +281,7 @@ class PaymentController {
         <p>Bonum-ын жинхэнэ төлбөрийн хуудасны оронд. «Төлсөн» дарвал Bonum-ын илгээх баталгааг яг адилаар үүсгэж, захиалгыг баталгаажуулна.</p>
         <dl><dt>Код</dt><dd>${escapeHtml(reference)}</dd><dt>Дүн</dt><dd>${escapeHtml(Number(amount).toLocaleString('en-US'))}₮</dd></dl>
         ${action}
-        <a class="btn ghost" href="/app#orders">Цуцлах</a>`
+        <a class="btn ghost" href="${escapeHtml(back)}">Цуцлах</a>`
     });
   }
 
@@ -303,8 +307,9 @@ class PaymentController {
     if (!body.applied) {
       console.warn(`Mock Bonum payment for ${tx} not applied: ${body.reason || body.error}`);
     }
-    // Like real Bonum: back to the Orders tab, where the status now shows.
-    res.redirect(303, '/app#orders');
+    // Like real Bonum: back to where the invoice said, where the status now
+    // shows. Only allowlisted paths, so this is never an open redirect.
+    res.redirect(303, bonum.mockReturnPath(req.body?.back));
   }
 
   // GET /admin/payments — what the gateway has sent, applied or not.

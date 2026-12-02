@@ -104,18 +104,26 @@ async function loadEventStatus() {
 /**
  * Wire the chrome. Every page calls this once, at the top of its own module.
  */
-export function initShell() {
+export function initShell({ next = WORKSPACE } = {}) {
   // The sign-in itself: same tab by default (what a phone needs), with a QR
-  // fold for someone at a computer. Either way the buyer ends up in the
-  // workspace, where the parked intent is picked up.
-  initSignInButton($('auth-start'), { next: WORKSPACE, note });
+  // fold for someone at a computer. Either way the buyer ends up at `next` —
+  // the workspace, or the front door's own checkout — where the parked
+  // intent is picked up.
+  initSignInButton($('auth-start'), { next, note });
   initQrSignIn({
     fold: $('qr-fallback'),
     image: $('qr-image'),
     note,
     onAuthenticated(data) {
       note(`${data.username} аккаунт холбогдлоо. Шилжиж байна…`);
-      window.location.href = WORKSPACE;
+      // A `next` on this same page differs only by its #hash, which would
+      // not reload — and the page has to reload to pick up the session.
+      if (new URL(next, window.location.href).pathname === window.location.pathname) {
+        window.location.hash = new URL(next, window.location.href).hash;
+        window.location.reload();
+      } else {
+        window.location.href = next;
+      }
     }
   });
 

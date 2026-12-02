@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#202120">
+  <meta name="theme-color" content="#f2f6ff">
   <title>rbxmn — Robux дэлгүүр</title>
   <meta name="description" content="Robux-аа монгол төгрөгөөр, QPay, банкны апп эсвэл картаар аваарай. Roblox-ийн албан ёсны OAuth — нууц үг шаардахгүй, 24/7 автомат хүргэлт.">
   <meta property="og:type" content="website">
@@ -13,128 +13,105 @@
   <meta property="og:description" content="Монголын хамгийн хямд, хамгийн хялбар Robux дэлгүүр.">
   <meta property="og:image" content="/img/logo.png">
   <meta name="twitter:card" content="summary">
-  <link rel="icon" href="/img/favicon.png?v=2" type="image/png" sizes="96x96">
-  <link rel="apple-touch-icon" href="/img/logo-mark.png?v=2">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="icon" href="/img/favicon-lp.svg" type="image/svg+xml">
   <!-- One stylesheet, and it is the whole page. This front door deliberately
        does not load the workspace's stack: nothing here inherits from it, so
        nothing here breaks when it changes, and vice versa. -->
   <link rel="stylesheet" href="/css/main-menu.css">
+  <!-- The homepage theme and the Svelte islands, built from web/ by
+       `npm run build:web`. Fonts are bundled with it. -->
+  <link rel="stylesheet" href="/dist/home.css">
 </head>
-<body>
-  <div class="mm-glow" aria-hidden="true"></div>
-  <a class="mm-skip" href="#topup">Үнийн жагсаалт руу очих</a>
+<body class="lp">
+  <div class="lp-dots" id="dots" aria-hidden="true"></div>
+  <a class="mm-skip" href="#checkout">Robux цэнэглэх рүү очих</a>
 
-  <header class="mm-top">
-    <a class="mm-brand" href="/" aria-label="rbxmn нүүр">
-      <img src="/img/logo-mark.png" alt="" width="52" height="52">
-    </a>
+  <header class="lp-top">
+    <a class="lp-word" href="/" aria-label="rbxmn нүүр">rbxmn<span aria-hidden="true">.</span></a>
+
+    <nav class="lp-nav" aria-label="Хуудсууд">
+      <a href="/giftcards">Бэлгийн карт</a>
+      <a href="/promos">Урамшуулал</a>
+      <a href="/app#orders">Миний захиалга</a>
+    </nav>
 
     <div class="mm-top-actions">
-      <!-- Grows a dot only while a bonus event is actually running; the same
-           response fills the promo card lower down. -->
-      <a class="mm-bell" id="bell" href="/promos" aria-label="Урамшуулал">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M18 9a6 6 0 0 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"/>
-          <path d="M13.7 20a2 2 0 0 1-3.4 0"/>
-        </svg>
-        <span class="mm-pip" id="bell-pip" hidden></span>
-      </a>
-
+      <span class="mm-pip" id="bell-pip" hidden></span>
       <a class="mm-login" id="login-open" href="#login">
-        <span>Login</span>
+        <span>Нэвтрэх</span>
         <span class="mm-avatar" aria-hidden="true"></span>
       </a>
     </div>
   </header>
 
-  <main class="mm-stage" id="main">
-    <!-- Decoration. No alt text, hidden from assistive tech; main-menu.js
-         removes the whole layer if the file is not there, because a nonce
-         based CSP blocks the inline onerror="" that would be the obvious way
-         to say the same thing. -->
-    <div class="mm-character" aria-hidden="true">
-      <img src="/img/hero-character.png" alt="" loading="eager">
-    </div>
+  <!-- Live bonus event (Ribbon island); empty when none runs. -->
+  <div class="lp-ribbon-slot" id="ribbon"></div>
 
-    <div class="mm-claim">
-      <h1>
-        <span>Монголын</span>
-        <span class="is-indented"><em class="mm-mark">хамгийн хямд</em></span>
-        <span><em class="mm-mark">хамгийн хялбар</em></span>
-        <span>Robux дэлгүүр</span>
-      </h1>
-    </div>
-
-    <!-- ---------- Цэнэглэлт хийх ----------
-
-         The catalogue, in the open, to a stranger. Rendered by main-menu.js
-         from the public /packages endpoint the workspace reads, so the price
-         a visitor is shown here and the one they are charged after signing in
-         come from the same row of the same table. -->
-    <section class="mm-panel" id="topup" aria-labelledby="topup-title">
-      <h2 class="mm-panel-title" id="topup-title">Цэнэглэлт хийх</h2>
-
-      <div class="mm-ladder" id="ladder"></div>
-
-      <div class="mm-manual">
-        <span class="mm-manual-label" id="manual-label">Үнийн дүн эсвэл Robux-ийг гараас оруулах</span>
-
-        <div class="mm-manual-row" role="group" aria-labelledby="manual-label">
-          <button class="mm-unit" id="unit-mnt" type="button" aria-pressed="false" aria-controls="entry">
-            <span class="mm-unit-sign" aria-hidden="true">₮</span>Мөнгөн дүн
-          </button>
-          <button class="mm-unit" id="unit-robux" type="button" aria-pressed="false" aria-controls="entry">
-            <svg class="mm-coin" viewBox="0 0 24 24" aria-hidden="true">
-              <path class="coin-body" d="M12 2.4l8.3 4.8v9.6L12 21.6 3.7 16.8V7.2z"/>
-              <path class="coin-stud" d="M12 8.2l3.3 1.9v3.8L12 15.8l-3.3-1.9v-3.8z"/>
-            </svg>Robux
-          </button>
-        </div>
-
-        <div class="mm-entry" id="entry" hidden>
-          <input id="amount" type="number" inputmode="numeric" min="1" autocomplete="off" aria-labelledby="manual-label">
-          <button class="mm-go" id="go" type="button">Үргэлжлүүлэх</button>
-        </div>
-
-        <p class="mm-convert" id="convert" role="status" aria-live="polite" hidden></p>
+  <main class="lp-main" id="main">
+    <!-- ---------- Art ----------
+         Sketch-style avatars (public/img/avatars, mapped in web/home/art.ts)
+         on a pastel band. Decoration only. -->
+    <section class="lp-art" aria-labelledby="hero-title">
+      <div class="lp-art-band" aria-hidden="true"></div>
+      <div class="lp-art-deco" aria-hidden="true">
+        <span class="lp-circle is-1"></span>
+        <span class="lp-circle is-2"></span>
+        <span class="lp-circle is-dotted"></span>
+        <span class="lp-circle is-small"></span>
+        <span class="lp-plus">++++</span>
+        <span class="lp-cross is-1">×</span>
+        <span class="lp-cross is-2">×</span>
       </div>
+
+      <div class="lp-art-copy">
+        <p class="lp-kicker">Robux · ₮</p>
+        <h1 id="hero-title">Robux цэнэглэлт</h1>
+        <p class="lp-lede">100-аас 1,000 Robux. QPay, банкны апп эсвэл картаар төлнө.</p>
+      </div>
+
+      <div class="lp-art-lead-slot" id="art" aria-hidden="true">
+        <img src="/img/avatars/bunny.webp" alt="" width="1086" height="1448" fetchpriority="high">
+      </div>
+
+      <img class="lp-art-second" src="/img/avatars/painter.webp" alt="" width="1086" height="1448" loading="lazy" aria-hidden="true">
+      <figure class="lp-sticker" aria-hidden="true"><img src="/img/avatars/wizard.webp" alt="" loading="lazy"></figure>
 
     </section>
 
-    <nav class="mm-rail" aria-label="Үндсэн цэс">
-      <a class="mm-rail-link is-current" href="#topup" data-label="Нүүр" aria-label="Нүүр">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5L12 4l8 6.5V20a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>
-      </a>
-      <a class="mm-rail-link" href="/giftcards" data-label="Бэлгийн карт" aria-label="Бэлгийн карт">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="3"/><path d="M3 12h18M12 7v13"/><path d="M12 7S9.5 3.5 8 4.6 9.8 7 12 7s4.5-3.4 3-2.4S12 7 12 7z"/></svg>
-      </a>
-      <a class="mm-rail-link" href="/invite" data-label="Урилга" aria-label="Урилга">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M17.5 7.5h4M19.5 5.5v4"/></svg>
-      </a>
-      <a class="mm-rail-link" href="/faq" data-label="Асуулт" aria-label="Асуулт">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h11a2 2 0 0 1 2 2v14l-4-3-4 3-4-3-3 2V6a2 2 0 0 1 2-2z"/><path d="M12 9h.01M12 12v.01"/></svg>
-      </a>
-    </nav>
-
-    <a class="mm-promo" id="promo" href="/promos" hidden>
-      <span class="mm-promo-title">Урамшуулал</span>
-      <span class="mm-promo-art" aria-hidden="true"></span>
-      <span class="mm-promo-foot">
-        <span id="promo-note"></span>
-        <span class="mm-promo-go" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></svg>
-        </span>
-      </span>
-    </a>
+    <!-- ---------- Checkout (web/home/Checkout.svelte) ---------- -->
+    <section class="lp-checkout" id="checkout" aria-labelledby="checkout-title">
+      <div class="lp-card">
+        <header class="lp-card-head"><h2 id="checkout-title">Robux цэнэглэх</h2></header>
+        <div class="lp-tiles" aria-busy="true">
+          <div class="lp-tile is-skeleton"></div><div class="lp-tile is-skeleton"></div><div class="lp-tile is-skeleton"></div>
+          <div class="lp-tile is-skeleton"></div><div class="lp-tile is-skeleton"></div>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <footer class="lp-footer">
+    <nav class="lp-footer-policy" aria-label="Нөхцөл">
+      <a href="/products">Бүтээгдэхүүн ба үнэ</a>
+      <a href="/delivery">Хүргэлтийн нөхцөл</a>
+      <a href="/refund">Буцаалт ба төлбөрийн нөхцөл</a>
+    </nav>
+    <nav aria-label="Бусад хуудас">
+      <a href="/giftcards">Бэлгийн карт</a>
+      <a href="/invite">Урилга</a>
+      <a href="/promos">Урамшуулал</a>
+      <a href="/faq">Асуулт</a>
+      <a href="/app">Миний аккаунт</a>
+    </nav>
+    <p>© rbxmn</p>
+  </footer>
+
+  <!-- Phone: the chosen amount while the card is off screen. -->
+  <div id="sticky"></div>
 
   <!-- ---------- Нэвтрэх ----------
 
-       Opened by the Login pill, by any row of the ladder and by the manual
-       amount. No password is asked for or handled anywhere in it: the link
+       Opened by the Login pill. No password is asked for or handled anywhere in it: the link
        and the QR both point at Roblox's own authorisation page, and this page
        only ever polls our server for the outcome. -->
   <dialog class="mm-auth" id="login">
@@ -164,6 +141,6 @@
     <p class="mm-note" id="auth-note" role="status" aria-live="polite" hidden></p>
   </dialog>
 
-  <script type="module" src="/js/storefront/main-menu.js"></script>
+  <script type="module" src="/dist/home.js"></script>
 </body>
 </html>

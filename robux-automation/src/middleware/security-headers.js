@@ -29,6 +29,11 @@ const securityHeaders = helmet({
       // Unlike script-src, a nonce here doesn't invalidate the host
       // allowlist, so fonts.googleapis.com still loads.
       styleSrc: ["'self'", 'https://fonts.googleapis.com', (req, res) => `'nonce-${res.locals.cspNonce}'`],
+      // Inline style *attributes* only. The Svelte islands (web/) set
+      // style="--var: …" on their own elements; <style> blocks and
+      // stylesheets above stay nonce/host-locked, and a style attribute
+      // cannot run script.
+      styleSrcAttr: ["'unsafe-inline'"],
       fontSrc: ["'self'", 'https://fonts.gstatic.com'],
       // data: covers the Roblox OAuth QR code, which the qrcode package
       // renders straight into a data URI.

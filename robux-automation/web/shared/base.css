@@ -1,0 +1,168 @@
+/* Shared by every light page (the landing page and the sub-pages): fonts,
+   colour tokens, the dot ground, the top bar, the footer and the sign-in
+   sheet. Scoped to body.lp. Tailwind is here for the Svelte Bits components:
+   theme variables and utilities only, no preflight, utilities unlayered so
+   main-menu.css's bare element resets cannot outrank them. */
+
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' source(none);
+@source '../';
+
+@import '@fontsource/nunito/500.css';
+@import '@fontsource/nunito/600.css';
+@import '@fontsource/nunito/700.css';
+@import '@fontsource/nunito/800.css';
+@import '@fontsource/nunito/900.css';
+
+body.lp {
+  --lp-bg: #f2f6ff;
+  --lp-card: #ffffff;
+  --lp-ink: #1b2a4a;
+  --lp-muted: #6a7a9c;
+  --lp-line: #dbe6ff;
+  --lp-line-strong: #b9ccff;
+  --lp-blue: #2f6bff;
+  --lp-blue-deep: #1f4fd8;
+  --lp-blue-soft: #e8efff;
+  --lp-band: #a9c2ff;
+  --lp-gold: #ffb547;
+  /* Meaning colours, matched to the state avatars. */
+  --lp-orange: #ff8a1f;
+  --lp-orange-soft: #fff1e3;
+  --lp-green: #5fc21a;
+  --lp-green-soft: #eefbe3;
+  --lp-red: #e8323c;
+  --lp-red-soft: #ffeced;
+
+  /* main-menu.css tokens, re-pointed for the sign-in sheet and the reset. */
+  --ground: var(--lp-bg);
+  --text: var(--lp-ink);
+  --muted: var(--lp-muted);
+  --line: var(--lp-line);
+  --line-strong: var(--lp-line-strong);
+  --skin: var(--lp-blue-soft);
+  --skin-lift: #dde8ff;
+  --green: var(--lp-blue);
+  --green-soft: #5b8cff;
+  --gold: var(--lp-gold);
+  --gold-deep: #c47b12;
+
+  background: var(--lp-bg);
+  color: var(--lp-ink);
+  font-family: Nunito, 'Segoe UI', system-ui, sans-serif;
+  color-scheme: light;
+}
+
+body.lp ::selection { background: var(--lp-blue); color: #fff; }
+
+/* ---------- ground ---------- */
+
+.lp-dots {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+}
+
+/* ---------- top bar ---------- */
+
+.lp-top {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: clamp(1rem, 3vw, 2.5rem);
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 1.1rem var(--gutter);
+}
+
+.lp-word {
+  color: var(--lp-ink);
+  font-size: 1.6rem;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  text-decoration: none;
+}
+
+.lp-word span { color: var(--lp-blue); }
+
+.lp-nav { display: flex; gap: clamp(0.9rem, 2vw, 1.8rem); margin-right: auto; }
+
+.lp-nav a {
+  color: var(--lp-muted);
+  font-size: 0.92rem;
+  font-weight: 700;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.lp-nav a:hover { color: var(--lp-blue); }
+
+body.lp .mm-pip { display: none; }
+
+body.lp .mm-login {
+  border: 1px solid var(--lp-line);
+  background: #fff;
+  color: var(--lp-ink);
+  font-weight: 800;
+  box-shadow: 0 6px 18px -10px rgba(47, 107, 255, 0.5);
+}
+
+body.lp .mm-avatar {
+  background: radial-gradient(circle at 30% 25%, #ffffff 0%, #bcd0ff 40%, var(--lp-blue) 100%);
+}
+
+/* ---------- footer ---------- */
+
+.lp-footer {
+  position: relative;
+  z-index: 2;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 1.5rem var(--gutter) 2.5rem;
+  border-top: 1px solid var(--lp-line);
+  color: var(--lp-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.lp-footer nav { display: flex; flex-wrap: wrap; gap: 0.5rem 1.4rem; margin-bottom: 0.6rem; }
+
+.lp-footer a { color: var(--lp-ink); text-decoration: none; }
+
+.lp-footer a:hover { color: var(--lp-blue); }
+
+.lp-footer p { margin: 0; }
+
+/* Products, delivery and refund terms: the links a payment provider asks for. */
+.lp-footer-policy a { color: var(--lp-blue-deep); font-weight: 800; }
+
+.lp-footer [aria-current='page'],
+.lp-nav [aria-current='page'] { color: var(--lp-blue); }
+
+/* ---------- sign-in sheet ---------- */
+
+body.lp .mm-auth {
+  border-color: var(--lp-line);
+  background: #fff;
+  color: var(--lp-ink);
+  box-shadow: 0 40px 80px -30px rgba(31, 79, 216, 0.5);
+}
+
+body.lp .mm-auth::backdrop { background: rgba(27, 42, 74, 0.35); }
+
+body.lp .mm-auth h2 { font-weight: 900; }
+
+body.lp .mm-auth-btn { color: #fff; }
+
+body.lp .mm-auth-intent { background: var(--lp-blue-soft); color: var(--lp-blue-deep); }
+
+body.lp .mm-qr { background: var(--lp-blue-soft); }
+
+body.lp :focus-visible { outline-color: var(--lp-blue); }
+
+@media (max-width: 640px) {
+  .lp-nav { display: none; }
+
+  .lp-top { justify-content: space-between; }
+}
