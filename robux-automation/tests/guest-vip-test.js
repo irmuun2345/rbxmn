@@ -24,7 +24,7 @@ axios.defaults.adapter = async (config) => {
 const { db, dbHelpers } = require('../src/models/db');
 require('./session-fixture');
 const RobloxGroup = require('../src/services/roblox-group');
-const { checkRecipientVip } = require('../src/services/recipient-vip');
+const { checkRecipientVip, publicVip } = require('../src/services/recipient-vip');
 const { attemptGroupDelivery } = require('../src/services/group-delivery');
 const { runGroupOrderSweep } = require('../src/services/group-order-poller');
 const app = require('../src/app');
@@ -119,6 +119,10 @@ async function run() {
     assert.equal((await decide({ member: new Promise(() => {}) })).status, 'unknown', 'timeout');
     assert.equal((await decide({ funds: 299 })).status, 'low_balance');
     assert.equal((await decide({ funds: new Error('down') })).status, 'unknown');
+    // Someone outside the group is told where to join; nobody else is.
+    assert.match(publicVip(await decide({ member: false, payout: 'NotInGroup' })).groupUrl, /^https:\/\/www\.roblox\.com\/communities\/\d+$/);
+    assert.equal(publicVip(await decide({})).groupUrl, undefined);
+    assert.equal(publicVip(await decide({ payout: 'PayoutRestricted' })).groupUrl, undefined);
     // Left and came back: what was remembered of the first time is dropped.
     const back = String(next += 1);
     roblox = { ...eligible };

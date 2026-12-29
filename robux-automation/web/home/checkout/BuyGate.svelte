@@ -108,7 +108,16 @@
 				{:else}
 					<button type="button" class="lp-cta" onclick={() => run(() => checkout.buyForGuest('manual'))}>Админаар цэнэглүүлэх</button>
 					<small class="lp-way-after">Кодоо Facebook хуудсанд илгээнэ. {ADMIN_REPLY}</small>
-					{#if ['unknown', 'low_balance', 'not_member'].includes(check.vip.status)}
+					{#if check.vip.status === 'not_member' && check.vip.groupUrl}
+						<!-- For next time: it does not change this order. -->
+						<div class="lp-join">
+							<p><b>Дараагийн удаа шууд авах уу?</b> @{check.user.username} аккаунтаараа группд нэгдээрэй. {check.vip.requiredDays ?? 14} хоног гишүүн байсны дараа VIP эрх нээгдэх боломжтой.</p>
+							<div>
+								<a class="lp-ghost" href={check.vip.groupUrl} target="_blank" rel="noopener">Группд нэгдэх</a>
+								<button type="button" class="lp-ghost" onclick={() => run(() => checkout.recheckGuest())}>Дахин шалгах</button>
+							</div>
+						</div>
+					{:else if ['unknown', 'low_balance', 'not_member'].includes(check.vip.status)}
 						<button type="button" class="lp-ghost lp-wide" onclick={() => run(() => checkout.recheckGuest())}>Дахин шалгах</button>
 					{/if}
 				{/if}
