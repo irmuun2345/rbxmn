@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { RELOAD_SCRIPT } = require('./reload-after-update');
 
 // Maps the logical names the HTML uses (/dist/home.js, /dist/home.css) to the
 // hashed files Vite actually built. Hashed names are what make it safe to
@@ -57,11 +58,16 @@ function builtAssets(publicDir) {
 
     rewrite(html) {
       refresh();
+      let guarded = false;
       return html
         .replace(/<link rel="stylesheet" href="\/dist\/([\w-]+)\.css">/g, (tag, name) => {
           const entry = entries.get(name);
           if (!entry || !entry.css.length) return tag;
-          return entry.css.map((file) => `<link rel="stylesheet" href="/dist/${file}">`)
+          // Once, ahead of the first built file it watches.
+          const guard = guarded ? [] : [RELOAD_SCRIPT];
+          guarded = true;
+          return guard
+            .concat(entry.css.map((file) => `<link rel="stylesheet" href="/dist/${file}">`))
             .concat([entry.file, ...entry.imports]
               .map((file) => `<link rel="modulepreload" href="/dist/${file}">`))
             .join('\n  ');

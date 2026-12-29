@@ -29,6 +29,9 @@ async function run() {
     assert.ok(page.includes('href="/dist/home-def.css"'));
     assert.ok(page.includes('src="/dist/home-abc.mjs"'));
     assert.ok(page.includes('rel="modulepreload" href="/dist/chunks/b-2.mjs"'), 'nested imports are preloaded');
+    // The guard has to be listening before anything it watches can fail.
+    assert.equal(page.split('rbx-reloads').length, 2, 'one reload guard');
+    assert.ok(page.indexOf('rbx-reloads') < page.indexOf('/dist/home-def.css'));
     assert.ok(!page.includes('home.js') && !page.includes('home.css'));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
