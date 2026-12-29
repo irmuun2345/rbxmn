@@ -294,6 +294,10 @@ details.lp-self{display:block}
 .lp-way .lp-way-wait { padding: 0.6rem 0.75rem; border-radius: 12px; background: var(--lp-orange-soft); color: #7a3f08; font-weight: 700; }
 
 /* The account behind a typed name, and what it can get. */
+.lp-join { display: grid; gap: 0.6rem; padding-top: 0.75rem; border-top: 1px solid var(--lp-line, #dbe6fb); }
+.lp-join p { margin: 0; font-size: 0.85rem; }
+.lp-join > div { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.lp-join .lp-ghost { flex: 1 1 8rem; text-align: center; text-decoration: none; }
 .lp-way .lp-phone-why { margin-top: -0.3rem; font-size: 0.8rem; }
 .lp-found-live { display: grid; gap: 0.65rem; }
 .lp-found-live:empty { display: none; }

@@ -68,6 +68,8 @@ export type GuestVip = {
   status: 'ready' | 'waiting' | 'restricted' | 'not_member' | 'low_balance' | 'unknown' | 'off';
   requiredDays?: number;
   daysRemaining?: number;
+  /** Only when they are not a member: where to join. */
+  groupUrl?: string;
 };
 
 export type Order = {
