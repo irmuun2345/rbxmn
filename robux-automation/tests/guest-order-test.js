@@ -53,7 +53,8 @@ async function run() {
       const res = await http(base + path, {
         method: body ? 'POST' : 'GET', redirect: 'manual',
         headers: { cookie, 'user-agent': 'Mozilla/5.0 Test Browser', 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' },
-        body: body ? JSON.stringify(body) : undefined
+        // Every guest order carries a phone number; see the test of that rule.
+        body: body ? JSON.stringify(path === '/guest/orders' ? { phoneNumber: '99112233', ...body } : body) : undefined
       });
       const set = res.headers.get('set-cookie');
       if (set) cookie = set.split(';')[0];
@@ -194,6 +195,22 @@ async function run() {
     assert.equal((await guests.buyerOf(dbHelpers, before, { id: earlyOrder, user_id: early })).recipientId, '4242');
     assert.equal(await guests.buyerOf(dbHelpers, thief, { id: earlyOrder, user_id: early }), null);
     assert.equal(before.session.guest, undefined);
+
+    // No order without a number to call, and only an admin ever reads it.
+    const caller = browser();
+    await caller('/guest/recipient', { username: 'DevTester' });
+    for (const phoneNumber of [undefined, '', '9911', '991122334', 'abcdefgh'])
+      assert.equal((await caller('/guest/orders', { recipientId: '999000001', robuxAmount: 100, phoneNumber })).reason, 'phone_required');
+    assert.deepEqual((await caller('/guest/orders')).gamePasses ?? [], []);
+    const called = await caller('/guest/orders', { recipientId: '999000001', robuxAmount: 100, phoneNumber: '8811 2233' });
+    assert.equal(called.status, 'awaiting_payment');
+    assert.ok(!JSON.stringify([called, await caller('/guest/orders')]).includes('88112233'));
+    const phoneOf = async (id) => (await new Promise((resolve, reject) => dbHelpers.getGamePassOrders((e, rows) => (e ? reject(e) : resolve(rows))))).find((each) => each.id === id).phone_number;
+    assert.equal(await phoneOf(called.orderId), '88112233');
+    assert.equal((await sql("SELECT 1 FROM phone_links p JOIN users u ON u.id=p.user_id WHERE u.username='DevTester'")).length, 0, 'not put on the real account');
+    // Asked again with another number, the newest is the one to call.
+    await caller('/guest/orders', { recipientId: '999000001', robuxAmount: 100, phoneNumber: '95112233' });
+    assert.equal(await phoneOf(called.orderId), '95112233');
 
     // The price they were shown is the price they pay, or they are asked again.
     const priced = browser();

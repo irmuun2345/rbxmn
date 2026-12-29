@@ -344,6 +344,7 @@ module.exports = (db) => ({
 
   getGamePassOrders: (callback) => {
     const sql = `SELECT gp.*, ${BUYER},
+        (SELECT phone_number FROM phone_links WHERE user_id = gp.user_id) AS phone_number,
         r.id AS receipt_id,
         r.original_name AS receipt_name,
         r.mime_type AS receipt_mime,

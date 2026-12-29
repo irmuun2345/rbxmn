@@ -73,6 +73,10 @@
 				<label for="guest-name">Roblox username (@-тэй нэр)</label>
 				<input id="guest-name" class="lp-input" type="text" bind:value={name} oninput={() => checkout.forgetGuestCheck()} placeholder="Жишээ нь Builderman" maxlength="21" required
 					autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="guest-note" disabled={Boolean(busy)} />
+				<label for="guest-phone">Утасны дугаар</label>
+				<input id="guest-phone" class="lp-input" type="tel" inputmode="numeric" bind:value={checkout.guestPhone} placeholder="99112233" pattern="[0-9]{'{8}'}" maxlength="8" required
+					title="8 оронтой дугаар" autocomplete="tel-national" aria-describedby="guest-phone-note" disabled={Boolean(busy)} />
+				<p id="guest-phone-note" class="lp-phone-why">Захиалгын талаар холбогдох шаардлага гарвал хэрэглэнэ. Зөвхөн админ харна.</p>
 				{#if !check}
 					<p id="guest-note" class="lp-way-wait">
 						{#if checkout.fruit}<span aria-hidden="true">⚠️</span> Төлсний дараа кодоо Facebook хуудсанд илгээнэ. {ADMIN_REPLY}
@@ -98,7 +102,7 @@
 				</div>
 				{#if adminError}<p class="lp-note is-error" role="alert">{adminError}</p>{/if}
 				{#if !check || busy === 'check'}
-					<button type="submit" class="lp-cta" disabled={Boolean(busy) || !name.trim()}>{busy === 'check' ? 'Шалгаж байна…' : 'Үргэлжлүүлэх'}</button>
+					<button type="submit" class="lp-cta" disabled={Boolean(busy) || !name.trim() || !checkout.guestPhone.trim()}>{busy === 'check' ? 'Шалгаж байна…' : 'Үргэлжлүүлэх'}</button>
 				{:else if check.vip.status === 'ready'}
 					<button type="button" class="lp-cta" onclick={() => run(() => checkout.buyForGuest('group'))}>Шууд цэнэглүүлэх</button>
 				{:else}

@@ -60,7 +60,7 @@
 	<BuyGate />
 {:else if checkout.session === 'in' && checkout.phone === 'missing'}
 	<form class="lp-gate" onsubmit={linkPhone}>
-		<p>Утасны дугаараа нэг удаа холбоно уу. Гэр бүлээрээ нэг дугаар ашиглаж болно.</p>
+		<p>Утасны дугаараа нэг удаа холбоно уу. Захиалгын талаар холбогдох шаардлага гарвал хэрэглэнэ. Зөвхөн админ харна. Гэр бүлээрээ нэг дугаар ашиглаж болно.</p>
 		<div class="lp-inline">
 			<input class="lp-input" type="tel" inputmode="numeric" maxlength="8" placeholder="99112233" aria-label="Утасны дугаар" bind:value={phone} required />
 			<button type="submit" class="lp-cta is-compact" disabled={busy}>Холбох</button>

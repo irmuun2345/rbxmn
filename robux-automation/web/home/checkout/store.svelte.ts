@@ -152,6 +152,8 @@ class Checkout {
   /** Ordering by username only: Roblox signs in nobody under 13. The name they
       typed is kept for their next order. */
   guestName = $state('');
+  /** Whoever pays, so it stays when they order for another account. */
+  guestPhone = $state('');
   /** The account that name belongs to, and how it can be delivered to. */
   guestCheck = $state<{ user: Recipient; vip: GuestVip; robux: number; amountMnt: number } | null>(null);
   /** Said above it when what they had agreed to is not so any more. */
@@ -791,7 +793,7 @@ class Checkout {
     this.paymentOpening = true;
     try {
       const created = await request('/guest/orders', jsonBody('POST', {
-        recipientId: user.id, ...(fruit ? { fruitId: fruit.id } : { robuxAmount: pkg.robuxAmount, method, robux, amountMnt })
+        recipientId: user.id, phoneNumber: this.guestPhone, ...(fruit ? { fruitId: fruit.id } : { robuxAmount: pkg.robuxAmount, method, robux, amountMnt })
       }), 'Захиалга үүсгэж чадсангүй.');
       this.showOrder(fromCreated(created, method, user));
       this.loadGuestOrders();

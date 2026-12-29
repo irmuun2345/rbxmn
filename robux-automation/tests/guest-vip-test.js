@@ -76,7 +76,8 @@ async function run() {
       const res = await http(base + path, {
         method: body ? 'POST' : 'GET', redirect: 'manual',
         headers: { cookie, 'user-agent': 'Mozilla/5.0 Test Browser', 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' },
-        body: body ? JSON.stringify(body) : undefined
+        // Every guest order carries a phone number; see the test of that rule.
+        body: body ? JSON.stringify(path === '/guest/orders' ? { phoneNumber: '99112233', ...body } : body) : undefined
       });
       if (res.headers.get('set-cookie')) cookie = res.headers.get('set-cookie').split(';')[0];
       return { status: res.status, ...(await res.json().catch(() => ({}))) };

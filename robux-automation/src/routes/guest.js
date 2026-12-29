@@ -6,6 +6,7 @@ const { checkRecipientVip, publicVip } = require('../services/recipient-vip');
 const { contactUrl, MESSENGER_NOT_CONFIGURED_MESSAGE } = require('../services/manual-route');
 const { OPEN_FOR_BUYER } = require('../services/order-status');
 const orders = require('../services/orders');
+const { cleanPhone, PHONE_MESSAGE } = require('../controllers/phone-controller');
 
 const refuse = (res, status, error, reason) => res.status(status).json({ success: false, error, ...(reason && { reason }) });
 const LOOK_AGAIN = 'Хүлээн авах аккаунт өөрчлөгдсөн байна. Нэрээ дахин бичнэ үү.';
@@ -58,8 +59,12 @@ module.exports = function registerGuestRoutes(app, { gamepassController }, { dbH
   app.post('/guest/orders', writeLimiter, noStore, signedOutOnly, async (req, res) => {
     const chosen = guests.confirmedRecipient(req, req.body?.recipientId);
     if (!chosen) return refuse(res, 409, LOOK_AGAIN, 'account_changed');
+    // How we reach whoever paid. Never sent back: only admins see it.
+    const phone = cleanPhone(req.body?.phoneNumber);
+    if (!phone) return refuse(res, 400, PHONE_MESSAGE, 'phone_required');
     try {
       req.guest = await guests.guestFor(dbHelpers, req, chosen);
+      await promisify(dbHelpers.saveGuestPhone)(phone, req.guest.id);
     } catch (error) {
       console.error('Starting a guest order failed:', error.message);
       return refuse(res, 500, 'Захиалга үүсгэж чадсангүй. Дахин оролдоно уу.');
