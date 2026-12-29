@@ -41,6 +41,13 @@ module.exports = function registerAdminQueueRoutes(app, controllers, { requireAd
     adminController.markOrderPurchased.bind(adminController)
   );
 
+  // A paid automatic order that is stuck: an admin delivers it instead.
+  app.post(
+    '/admin/orders/:id/take-over',
+    requireAdminAuth,
+    adminController.takeOverGroupOrder.bind(adminController)
+  );
+
   // Rejection carries a reason in the body, so it's a POST rather than a PUT
   // alongside the other status flips.
   app.post(

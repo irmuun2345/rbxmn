@@ -28,10 +28,10 @@ const VIP_INELIGIBLE_MESSAGE =
   'Roblox таны аккаунтад группээс Robux шилжүүлэхийг зөвшөөрөхгүй байна '
   + '(Ineligible for the group payout). VIP цэнэглэлт боломжгүй тул өөр аргаар захиална уу.';
 
-async function readPayoutStatus(dbHelpers, groupId, robloxId) {
+async function readPayoutStatus(dbHelpers, groupId, robloxId, { fresh = false } = {}) {
   const key = `${groupId}:${robloxId}`;
   const cached = payoutCache.get(key);
-  if (cached && Date.now() - cached.at < PAYOUT_TTL_MS) return cached.status;
+  if (!fresh && cached && Date.now() - cached.at < PAYOUT_TTL_MS) return cached.status;
 
   let status = null;
   try {
@@ -52,6 +52,8 @@ async function readPayoutStatus(dbHelpers, groupId, robloxId) {
   return status;
 }
 
+const forgetPayoutStatus = (groupId, robloxId) => payoutCache.delete(`${groupId}:${robloxId}`);
+
 async function checkVip(dbHelpers, user, groupId) {
   // Asked together: neither answer depends on the other.
   const [first, payout] = await Promise.all([
@@ -61,7 +63,7 @@ async function checkVip(dbHelpers, user, groupId) {
   let clock = first;
   if (!clock.isMember) {
     // Forget Roblox's last answer: it was about a membership that has ended.
-    payoutCache.delete(`${groupId}:${user.roblox_id}`);
+    forgetPayoutStatus(groupId, user.roblox_id);
     return { ...clock, status: 'not_member', unlocksAt: null, estimated: false };
   }
 
@@ -113,4 +115,4 @@ async function checkVip(dbHelpers, user, groupId) {
   };
 }
 
-module.exports = { checkVip, VIP_INELIGIBLE_MESSAGE };
+module.exports = { checkVip, readPayoutStatus, forgetPayoutStatus, VIP_INELIGIBLE_MESSAGE };

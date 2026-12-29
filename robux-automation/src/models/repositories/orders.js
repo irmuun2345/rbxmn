@@ -203,6 +203,46 @@ module.exports = (db) => ({
     );
   },
 
+  // Every order placed from one browser without signing in, newest first. Only
+  // what the buyer needs: `SELECT *` would hand them the admin's notes.
+  getGuestOrders: (owner, callback) => {
+    db.all(
+      `SELECT gp.id, gp.status, gp.payment_reference, gp.amount_mnt, gp.delivery_method, gp.name, gp.price,
+         gp.delivered_robux, gp.bonus_percent, gp.created_at, gp.completed_at, gp.refund_requested_at,
+         gp.rejection_reason, u.guest_roblox_id::text AS recipient_id, u.guest_username AS recipient_username
+       FROM game_passes gp JOIN users u ON u.id = gp.user_id
+       WHERE u.guest_owner = ? ORDER BY gp.id DESC LIMIT 50`,
+      [owner], callback
+    );
+  },
+
+  getOpenOrdersForUser: (userId, callback) => {
+    db.all(
+      `SELECT * FROM game_passes WHERE user_id = ? AND status IN (${placeholders(ACTIVE_STATUSES)}) ORDER BY id DESC`,
+      [userId, ...ACTIVE_STATUSES], callback
+    );
+  },
+
+  // Hands an order the group was to pay out to an admin instead. Never one in
+  // FULFILLMENT_PROCESSING: its payout may have landed.
+  switchGroupOrderToManual: (orderId, statuses, callback) => {
+    db.run(
+      `UPDATE game_passes SET delivery_method = 'manual', delivery_hold = NULL
+       WHERE id = ? AND delivery_method = 'group' AND status IN (${placeholders(statuses)})`,
+      [orderId, ...statuses],
+      function onSwitched(err) { callback(err, { changes: this?.changes ?? 0 }); }
+    );
+  },
+
+  // Why a paid group order has not been sent, for the admin. Written only when
+  // it changes: the poller looks at every waiting order every 90 seconds.
+  setDeliveryHold: (orderId, reason, callback) => {
+    db.run(
+      'UPDATE game_passes SET delivery_hold = ? WHERE id = ? AND status = ? AND delivery_hold IS DISTINCT FROM ?',
+      [reason, orderId, ORDER_STATUS.FULFILLMENT_PENDING, reason], (err) => callback(err)
+    );
+  },
+
   // Moves an unpaid order onto the group payout. Only while nothing has been
   // paid, so a payment can never land on an order whose route changed under it.
   switchOrderToGroup: (orderId, callback) => {

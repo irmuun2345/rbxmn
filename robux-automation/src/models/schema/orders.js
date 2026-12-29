@@ -26,6 +26,8 @@ const ADDED_COLUMNS = [
   // stuck in FULFILLMENT_PROCESSING can be aged and surfaced.
   ['fulfillment_started_at', 'TIMESTAMPTZ'],
   ['fulfillment_error', 'TEXT'],
+  // Why a paid group order is still waiting; for the admin queue.
+  ['delivery_hold', 'TEXT'],
   ['rejection_reason', 'TEXT'],
   ['reviewed_by_admin_id', 'INTEGER'],
   ['reviewed_at', 'TIMESTAMPTZ'],

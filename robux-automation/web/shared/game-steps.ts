@@ -13,11 +13,11 @@ export const SELECT_STEPS: Step[] = [
 export const CREATE_STEPS: Step[] = [
 	{ title: 'Create in Studio дарна', text: 'Компьютер дээрээ энэ хуудсыг нээгээд өөрийн аккаунтаар нэвтэрнэ. Roblox Studio утсан дээр ажиллахгүй.', image: 'create-studio', alt: 'Create in Studio товч', link: DASHBOARD },
 	{ title: 'Baseplate сонгоно', text: 'Studio нээгдэхэд яг тэр аккаунтаараа нэвтэрсэн эсэхээ шалгаад Baseplate дарна.', image: 'baseplate', alt: 'Загваруудаас эхний Baseplate' },
-	{ title: 'File → Publish дарна', text: 'Зүүн дээд буланд File цэсийг нээгээд Publish дарна.', image: 'file-publish', alt: 'File цэсний Publish мөр' },
+	{ title: 'File цэснээс Publish дарна', text: 'Зүүн дээд буланд File цэсийг нээгээд Publish дарна.', image: 'file-publish', alt: 'File цэсний Publish мөр' },
 	{ title: 'Нэр өгөөд Next дарна', text: 'Name хэсэгт нэрээ англиар бичнэ. Data Sharing-ийг хүсвэл унтраагаад Next дарна.', image: 'publish-dialog', alt: 'Нэр, Data Sharing, Next товч' },
 	{ title: '{bot}-г найзаар нэмнэ', text: 'Профайлыг нь нээгээд Add Friend дарна. Энэ хуудас руу буцаж ирэхэд bot шууд зөвшөөрнө.', image: 'add-friend', alt: 'Профайл дээрх Add Friend товч', bot: true },
 	{ title: 'Private дээр дарна', text: 'Тоглоомоо нээгээд Game access-ийн хажуудах Private дээр дарна.', image: 'open-audience', alt: 'Game access-ийн хажуудах Private холбоос', link: DASHBOARD },
-	{ title: 'Invite early testers → Invite', text: 'Manage audience хуудсан дээр Invite early testers-ийн хажуудах Invite дарна.', image: 'invite', alt: 'Invite early testers-ийн Invite товч', link: DASHBOARD },
+	{ title: 'Invite early testers хэсгийн Invite', text: 'Manage audience хуудсан дээр Invite early testers-ийн хажуудах Invite дарна.', image: 'invite', alt: 'Invite early testers-ийн Invite товч', link: DASHBOARD },
 	{ title: '{bot}-г сонгоод Invite дарна', text: 'Нэрийнх нь ард ✓ гарсан байх ёстой. Дараа нь доорх товчоор шалгуулаад үргэлжлүүлнэ.', image: 'tick-bot', alt: 'Жагсаалтаас сонгосон bot ба Invite товч' }
 ];
 

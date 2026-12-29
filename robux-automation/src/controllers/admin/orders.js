@@ -275,6 +275,35 @@ module.exports = {
     }
   },
 
+  // Moves a paid order from the automatic group payout to delivery by hand.
+  // Only while it waits: once a payout has been attempted and its outcome is
+  // unknown, the order is in FULFILLMENT_PROCESSING and has to be resolved
+  // under /admin/orders/stalled first, or the buyer could be paid twice.
+  async takeOverGroupOrder(req, res) {
+    const orderId = Number(req.params.id);
+    if (!Number.isInteger(orderId) || orderId < 1 || req.body?.confirmed !== true) {
+      return res.status(400).json({ success: false, error: 'Үйлдлээ баталгаажуулна уу.' });
+    }
+    try {
+      const { changes } = await new Promise((resolve, reject) => {
+        this.dbHelpers.switchGroupOrderToManual(orderId, [ORDER_STATUS.FULFILLMENT_PENDING], (error, result) => (
+          error ? reject(error) : resolve(result)
+        ));
+      });
+      if (!changes) {
+        return res.status(409).json({
+          success: false,
+          error: 'Энэ захиалгыг гараар хүргэх рүү шилжүүлэх боломжгүй. Илгээлт эхэлсэн бол эхлээд Roblox дээрх үр дүнг шалгана уу.'
+        });
+      }
+      await recordAdminAction(this.dbHelpers, req, ACTIONS.ORDER_TAKEN_OVER, { entityType: 'order', entityId: orderId });
+      res.json({ success: true, message: 'Гараар хүргэх захиалга болголоо. Robux-ыг хүргээд «Хүргэсэн» дарна уу.' });
+    } catch (error) {
+      console.error('Taking over a group order failed:', error.message);
+      res.status(500).json({ success: false, error: 'Захиалгыг шилжүүлж чадсангүй. Дахин оролдоно уу.' });
+    }
+  },
+
   async markOrderPaymentReceived(req, res) {
     const orderId = Number(req.params.id);
     if (!Number.isInteger(orderId) || orderId < 1) {

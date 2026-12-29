@@ -8,9 +8,10 @@ const { freshAccessToken } = require('../services/roblox-token');
 const { priceForPackage } = require('../services/pricing');
 const { generateUniqueReference } = require('../services/payment-reference');
 const { checkVip, VIP_INELIGIBLE_MESSAGE } = require('../services/group-vip');
+const { checkRecipientVip, publicVip } = require('../services/recipient-vip');
 const { vipCapacity, overCapacityMessage } = require('../services/group-balance');
 const referrals = require('../services/referrals');
-const { ORDER_STATUS } = require('../services/order-status');
+const { ORDER_STATUS, OPEN_FOR_BUYER } = require('../services/order-status');
 const { botSeesPass, activeBot } = require('../services/gamepass-delivery');
 const gameSetup = require('../services/game-setup');
 const robuxSend = require('../services/robux-send');
@@ -61,6 +62,8 @@ async function validTopup({packageId, robuxAmount, fruitId}) {
   return packageId === undefined && Boolean(quoteRobux(robuxAmount));
 }
 
+const sameTopup = ({ robuxAmount }) => (order) => order.delivery_method !== 'fruit' && Number(order.price) === Number(robuxAmount);
+
 const ROBLOX_SILENT_MESSAGE = 'Roblox хариу өгсөнгүй тул тоглоомыг тань шалгаж чадсангүй. Түр хүлээгээд дахин оролдоно уу.';
 const problemText = (problems) => problems.map((each) => `${each.title}. ${each.text}`).join(' ') || null;
 
@@ -85,6 +88,28 @@ class GamePassController {
     return new Promise((resolve, reject) => {
       this.dbHelpers.getActiveOrderForUser(userId, (error, row) => (error ? reject(error) : resolve(row)));
     });
+  }
+
+  // The order to show instead of making another. A signed-in account has one at
+  // a time. A guest may buy more than one thing for the same account, but only
+  // once each unpaid order is dealt with, and never the same thing twice while
+  // it is on its way.
+  async orderInTheWay(req, userId, isSame) {
+    if (!isGuest(req)) return this.getActiveOrderForUser(userId);
+    const open = await new Promise((resolve, reject) => {
+      this.dbHelpers.getOpenOrdersForUser(userId, (error, rows) => (error ? reject(error) : resolve(rows)));
+    });
+    return open.find((order) => OPEN_FOR_BUYER.includes(order.status)) || open.find(isSame) || null;
+  }
+
+  // A guest agreed to an amount and a price. If either has changed since, they
+  // are shown the new ones instead of being charged them. True when answered.
+  static refusedAsChanged(req, res, quote) {
+    const { amountMnt, robux } = req.body;
+    if (!isGuest(req) || amountMnt === undefined) return false;
+    if (Number(amountMnt) === quote.amountMnt && Number(robux) === quote.deliveredRobux) return false;
+    res.status(409).json({ success: false, reason: 'price_changed', error: 'Үнэ эсвэл Robux-ийн хэмжээ өөрчлөгдсөн байна. Дахин шалгана уу.' });
+    return true;
   }
 
   // The accounts customers can transfer to. Always read fresh, so an order
@@ -131,6 +156,7 @@ class GamePassController {
     const desiredRobux = pkg.robux_amount;
     const event = await this.getActiveEventBonus();
     const bonusPercent = event?.bonusPercent || 0;
+    // userId is null for a guest, who has no history and no code of their own.
     // Resolved server-side from the buyer's stored attribution — the client
     // never sends a referral code at checkout, so the bonus can't be forged by
     // anyone who simply knows a creator's code.
@@ -669,7 +695,9 @@ class GamePassController {
   }
 
   async createGroupOrder(req, res) {
-    if (!req.session.userId) {
+    const userId = buyerId(req);
+    const guest = isGuest(req);
+    if (!userId) {
       return res.status(401).json({ success: false, error: 'Эхлээд Roblox аккаунтаа холбоно уу.' });
     }
 
@@ -679,9 +707,9 @@ class GamePassController {
     }
 
     try {
-      await ensurePhoneLinked(this.dbHelpers, req.session.userId);
+      if (!guest) await ensurePhoneLinked(this.dbHelpers, userId);
 
-      const existing = await this.getActiveOrderForUser(req.session.userId);
+      const existing = await this.orderInTheWay(req, userId, sameTopup(req.body));
       if (existing) {
         return this.respondWithExistingOrder(res, existing);
       }
@@ -698,11 +726,11 @@ class GamePassController {
       // check a buyer could call this endpoint directly, skip the Gamepass
       // route entirely, and end up with a paid order that Roblox will refuse
       // to fulfil until their membership matures.
-      const user = await new Promise((resolve, reject) => {
-        this.dbHelpers.getUserById(req.session.userId, (error, row) => (error ? reject(error) : resolve(row)));
+      const user = guest ? null : await new Promise((resolve, reject) => {
+        this.dbHelpers.getUserById(userId, (error, row) => (error ? reject(error) : resolve(row)));
       });
-      const eligibility = await checkVip(this.dbHelpers, user, groupId);
-      if (!eligibility.eligible) {
+      const eligibility = guest ? null : await checkVip(this.dbHelpers, user, groupId);
+      if (!guest && !eligibility.eligible) {
         return res.status(403).json({
           success: false,
           // Neither branch names the delivery route. What the buyer can act on
@@ -726,10 +754,21 @@ class GamePassController {
         });
       }
 
-      const quote = await this.quotePackage(req.session.userId, packageId, req.body.robuxAmount);
+      const quote = await this.quotePackage(guest ? null : userId, packageId, req.body.robuxAmount);
       const { desiredRobux, deliveredRobux, terms, referralBonusRobux } = quote;
+      if (GamePassController.refusedAsChanged(req, res, quote)) return;
 
-      const tooMuch = overCapacityMessage(deliveredRobux, await vipCapacity(this.dbHelpers, groupId));
+      if (guest) {
+        const vip = await checkRecipientVip(this.dbHelpers, req.guest.robloxId, { robux: deliveredRobux });
+        if (vip.status !== 'ready') {
+          return res.status(409).json({
+            success: false, reason: 'guest_vip_changed', vip: publicVip(vip),
+            error: 'Шууд цэнэглэх боломжтой эсэхийг одоогоор баталгаажуулж чадсангүй.'
+          });
+        }
+      }
+
+      const tooMuch = guest ? null : overCapacityMessage(deliveredRobux, await vipCapacity(this.dbHelpers, groupId));
       if (tooMuch) {
         return res.status(409).json({ success: false, error: tooMuch, reason: 'group_balance_low' });
       }
@@ -738,7 +777,7 @@ class GamePassController {
 
       const order = await new Promise((resolve, reject) => {
         this.dbHelpers.createGroupOrder(
-          req.session.userId,
+          userId,
           desiredRobux,
           quote.amountMnt,
           quote.ratePer100Mnt,
@@ -785,7 +824,7 @@ class GamePassController {
     const userId = buyerId(req);
     try {
       if (!isGuest(req)) await ensurePhoneLinked(this.dbHelpers, userId);
-      const existing = await this.getActiveOrderForUser(userId);
+      const existing = await this.orderInTheWay(req, userId, (order) => order.description === 'Blox Fruits · ' + product.id);
       if (existing) return this.respondWithExistingOrder(res, existing);
       const paymentReference = await generateUniqueReference(this.dbHelpers);
       const amountMnt = quoteRobux(product.amount).total;
@@ -826,13 +865,15 @@ class GamePassController {
     try {
       if (!isGuest(req)) await ensurePhoneLinked(this.dbHelpers, userId);
 
-      const existing = await this.getActiveOrderForUser(userId);
+      const existing = await this.orderInTheWay(req, userId, sameTopup(req.body));
       if (existing) {
         return this.respondWithExistingOrder(res, existing);
       }
 
-      const quote = await this.quotePackage(userId, packageId, req.body.robuxAmount);
+      // A typed name earns nobody a discount, so a guest is quoted as no one.
+      const quote = await this.quotePackage(isGuest(req) ? null : userId, packageId, req.body.robuxAmount);
       const { desiredRobux, deliveredRobux, terms, referralBonusRobux } = quote;
+      if (GamePassController.refusedAsChanged(req, res, quote)) return;
       const paymentReference = await generateUniqueReference(this.dbHelpers);
 
       const order = await new Promise((resolve, reject) => {

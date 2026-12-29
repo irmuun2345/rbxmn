@@ -77,6 +77,7 @@ const SOURCE = {
 const JOIN_DATE_TTL_MS = 10 * 60 * 1000;
 const joinDateCache = new Map();
 const joinDateKey = (groupId, robloxId) => `${groupId}:${robloxId}`;
+const forgetJoinDate = (groupId, robloxId) => joinDateCache.delete(joinDateKey(groupId, robloxId));
 
 async function readAuditLogJoinDate(dbHelpers, groupId, robloxId) {
   try {
@@ -172,7 +173,7 @@ async function syncMembership(dbHelpers, user, groupId) {
   const existing = await getMembershipRow(dbHelpers, user.id, groupId);
 
   if (!isMember) {
-    joinDateCache.delete(joinDateKey(groupId, user.roblox_id));
+    forgetJoinDate(groupId, user.roblox_id);
     // Not a member. Any existing row is stale (they left), and leaving it in
     // place would let someone bank 14 days, leave, rejoin and pay out
     // immediately. Clear it so the clock restarts on their next join.
@@ -264,6 +265,7 @@ module.exports = {
   resolveJoinDate,
   correctGuessedJoinDate,
   lookupJoinDate,
+  forgetJoinDate,
   recordMembership,
   getRequiredDays,
   daysSince

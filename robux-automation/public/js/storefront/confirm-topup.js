@@ -2,6 +2,13 @@ import { formatMnt, formatNumber } from '../common/format.js';
 import { signInHere } from './oauth.js';
 import { ADMIN_REPLY } from './order-status-view.js';
 
+// An admin working on somebody's game does it with a game pass, so Roblox holds
+// the Robux. Two separate waits: the reply first, then this.
+export const PENDING_WAIT = 'Game Pass зарагдсанаас хойш Robux ойролцоогоор 5 хоног Pending төлөвт байж, дараа нь ашиглах боломжтой болно.';
+const SEND_CODE = 'Төлсний дараа захиалгын кодоо манай Facebook хуудсанд илгээнэ үү. ';
+// The review already says everything about these; a second window would repeat it.
+const ONE_WINDOW = ['manual', 'fruit', 'robux_send'];
+
 // What the buyer has to know at the moment of paying: when the Robux arrive.
 // `firstTopup` is undefined when we could not tell, and is then not claimed.
 export function payNotice(method, firstTopup, guest = false) {
@@ -18,19 +25,19 @@ export function payNotice(method, firstTopup, guest = false) {
   };
   if (method === 'manual' && guest) return {
     title: 'Админ цэнэглэж өгнө',
-    text: 'Төлсний дараа захиалгын кодоо манай Facebook хуудсанд илгээнэ. Админ таны аккаунтыг цэнэглэнэ. ' + ADMIN_REPLY
+    text: SEND_CODE + ADMIN_REPLY + ' Админ Game Pass ашиглавал Robux 5 орчим хоног Pending төлөвт байна.'
   };
   if (method === 'manual') return {
     title: 'Админ тохируулж өгнө',
-    text: 'Төлсний дараа захиалгын кодоо манай Facebook хуудсанд илгээнэ. Админ тоглоом, Game Pass-ийг тань тохируулна. ' + ADMIN_REPLY
+    text: SEND_CODE + ADMIN_REPLY + ' Админ тоглоом, Game Pass-ийг тань тохируулна. ' + PENDING_WAIT
   };
   if (method === 'fruit') return {
     title: 'Оператор хүргэнэ',
-    text: 'Төлсний дараа захиалгын кодоо манай Facebook хуудсанд илгээнэ үү. Robux нэмэгдэхгүй, жимсийг тоглоом дотор авна.'
+    text: SEND_CODE + 'Robux нэмэгдэхгүй. Оператор Permanent Fruit жимсийг тоглоом дотор хүргэнэ.'
   };
   return {
     title: 'Кодоо админд илгээнэ үү',
-    text: 'Төлсний дараа захиалгын кодоо манай Facebook хуудсанд илгээнэ. Админ 5–15 минутад Robux илгээнэ.'
+    text: SEND_CODE + 'Админ 5–15 минутад Robux илгээнэ. Аккаунтын асуудлаас болж хүргэх боломжгүйг баталгаажуулснаас хойш 24 цагийн дотор төлбөрийг буцаана.'
   };
 }
 
@@ -62,25 +69,31 @@ async function showPayNotice({ title, text }) {
 // the notice above. No "do not show again" flag. Every order, including a
 // retry from history, has its own review. Closing or Escape cancels it.
 // `guest` is a buyer who only typed a username: { displayName, avatar } of the
-// account it belongs to, so a mistyped name is noticed before paying.
+// account it belongs to, so a mistyped name is noticed before paying. `fixed`
+// is an order that exists already, whose recipient can no longer be changed.
 export async function confirmTopup({ username, method, robux, amountMnt, productName, switchAccount, firstTopup, informed = false, guest = null }) {
   if (!username) throw new Error('Аккаунтаа дахин шалгахын тулд хуудсаа шинэчилнэ үү.');
   const fruit = method === 'fruit';
   if (fruit && !productName) throw new Error('Бүтээгдэхүүнээ дахин шалгана уу.');
-  const pending = method === 'gamepass';
   const vip = method === 'group';
-  const manual = method === 'manual';
+  const [kicker, headline, sub, art] = {
+    fruit: ['BLOX FRUITS', 'Permanent', 'Тоглоом дотор хүргэнэ', 'wizard'],
+    group: ['VIP · ШУУД', 'Шууд цэнэглэлт', 'Автомат хүргэлт', 'success-thumbs'],
+    robux_send: ['ROBUX SEND', '5–15 минут', 'Админ илгээнэ', 'success-thumbs'],
+    manual: guest ? ['АДМИН ЦЭНЭГЛЭНЭ', '5–6 цаг', 'дотор хариу өгнө', 'alert-red']
+      : ['АДМИН · PENDING ROBUX', '5 хоног', 'орчим хүлээнэ', 'alert-red']
+  }[method] || ['АНХААР · PENDING ROBUX', '5 хоног', 'орчим хүлээнэ', 'alert-red'];
   const dialog = document.createElement('dialog');
-  dialog.className = 'rbx-review' + (fruit ? ' is-fruit' : vip ? ' is-vip' : '');
+  dialog.className = 'rbx-review' + (fruit ? ' is-fruit' : vip || method === 'robux_send' ? ' is-vip' : '');
   dialog.setAttribute('aria-labelledby', 'review-title');
   dialog.setAttribute('aria-describedby', 'review-desc');
   dialog.innerHTML = `
     <form method="dialog">
       <div class="review-banner">
-        <div><small>${fruit ? 'BLOX FRUITS' : vip ? 'VIP · ШУУД' : manual ? guest ? 'АДМИН ЦЭНЭГЛЭНЭ' : 'АДМИН ТОХИРУУЛНА' : 'АНХААР · PENDING ROBUX'}</small>
-        <h2 id="review-title">${fruit ? 'Permanent' : vip ? 'Шууд цэнэглэлт' : manual ? 'Админ' : '5 хоног'}</h2>
-        <b>${fruit ? 'Оператор хүргэнэ' : vip ? 'Автомат хүргэлт' : pending ? 'орчим хүлээнэ' : manual ? guest ? 'цэнэглэж өгнө' : 'тохируулж өгнө' : 'зөвхөн Game Pass үед'}</b></div>
-        <img src="/img/avatars/${fruit ? 'wizard' : vip ? 'success-thumbs' : 'alert-red'}.webp" alt="">
+        <div><small>${kicker}</small>
+        <h2 id="review-title">${headline}</h2>
+        <b>${sub}</b></div>
+        <img src="/img/avatars/${art}.webp" alt="">
       </div>
       <div class="review-content">
         <p id="review-desc"></p>
@@ -97,15 +110,10 @@ export async function confirmTopup({ username, method, robux, amountMnt, product
       </div>
     </form>`;
   const find = (selector) => dialog.querySelector(selector);
-  find('#review-desc').textContent = fruit
-    ? 'Энэ нь тоглоом доторх байнгын жимсний захиалга. Robux нэмэгдэхгүй. Төлсний дараа захиалгын ID-гаа манай Facebook хуудсанд илгээнэ үү.'
-    : pending
+  find('#review-desc').textContent = method === 'gamepass'
     ? 'Хүргэлт эхлэхээс өмнө буцаалт хүсэж болно. Game Pass зарагдаж Robux Pending хэсэгт орсны дараа төлбөр буцаахгүй. Дахин төлөх шаардлагагүй.'
-    : vip ? 'Төлбөр баталгаажмагц группээр автоматаар цэнэглэнэ. Амжилттай хүрсэн бол төлбөр буцаахгүй.'
-    : manual && guest ? 'Энэ таны аккаунт мөн эсэхийг шалгаарай. Төлөөд захиалгын кодоо манай Facebook хуудсанд илгээмэгц админ энэ аккаунтыг цэнэглэнэ. ' + ADMIN_REPLY
-    : method === 'manual' ? 'Захиалгын кодоо манай Facebook хуудсанд илгээмэгц админ тоглоом, Game Pass-ийг тань тохируулж, Robux-ыг хүргэнэ. ' + ADMIN_REPLY
-    : method === 'robux_send' ? 'Захиалгын кодоо админд илгээнэ үү. Аккаунтын асуудлаас болж Robux Send хүргэх боломжгүйг баталгаажуулснаас хойш 24 цагийн дотор төлбөрийг буцаана.'
-    : '5 хоногийн хүлээлт зөвхөн Game Pass-д хамаарна. Та админаар цэнэглүүлэхээр сонгосон. Төлбөр баталгаажсаны дараа захиалгын кодоо админд илгээнэ.';
+    : vip ? `VIP шууд цэнэглэлт боломжтой. Төлбөр баталгаажмагц Robux-ыг @${username} хаягт автоматаар илгээнэ. Амжилттай хүрсэн бол төлбөр буцаахгүй.`
+    : (guest && !fruit ? 'Энэ зөв аккаунт мөн эсэхийг шалгаарай. ' : '') + payNotice(method, firstTopup, Boolean(guest)).text;
   find('.review-recipient strong').textContent = '@' + username;
   if (guest?.avatar) {
     find('.review-avatar').src = guest.avatar;
@@ -118,9 +126,10 @@ export async function confirmTopup({ username, method, robux, amountMnt, product
   find('.review-total b').textContent = fruit ? productName : formatNumber(robux) + ' Robux';
   find('.review-total strong').textContent = formatMnt(amountMnt);
   const payButton = find('.review-ok');
+  find('button[value=switch]').hidden = Boolean(guest?.fixed);
   find('button[value=switch]').onclick = () => dialog.close(guest ? 'cancel' : 'switch');
   payButton.onclick = async () => {
-    if (informed || await showPayNotice(payNotice(method, firstTopup, Boolean(guest)))) dialog.close('pay');
+    if (informed || ONE_WINDOW.includes(method) || await showPayNotice(payNotice(method, firstTopup, Boolean(guest)))) dialog.close('pay');
     else payButton.focus();
   };
   document.body.append(dialog);

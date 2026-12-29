@@ -25,6 +25,7 @@ const ACTIONS = {
   ORDER_FULFILLED: 'order.fulfilled',
   ORDER_FULFILLMENT_FAILED: 'order.fulfillment_failed',
   ORDER_FULFILLMENT_DEFERRED: 'order.fulfillment_deferred',
+  ORDER_TAKEN_OVER: 'order.taken_over',
   ORDER_MARKED_FAILED: 'order.marked_failed',
 
   RECEIPT_SUBMITTED: 'receipt.submitted',

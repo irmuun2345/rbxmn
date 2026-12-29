@@ -108,7 +108,9 @@ body.lp ::selection { background: var(--lp-blue); color: #fff; }
 }
 @media (max-width: 440px) {
   .lp-nav .arcade-entry { font-size:.8rem; }
-  .lp-top:has(.arcade-entry) { flex-wrap:wrap; }
+  .lp-top:has(.arcade-entry) { gap:.6rem; padding-block:.7rem; }
+  .lp-top .lp-word { font-size:1.35rem; }
+  .lp-top .mm-login { padding:.35rem .5rem .35rem .7rem; font-size:.82rem; }
   .lp-top:has(.arcade-entry) .mm-top-actions { margin-left:auto; }
 }
 .lp-nav a:hover { color: var(--lp-blue); }

@@ -2,6 +2,7 @@
      game pass, or when they cannot finish the game steps themselves. -->
 <script lang="ts">
 	import { ADMIN_REPLY } from '../../public/js/storefront/order-status-view.js';
+	import { PENDING_WAIT } from '../../public/js/storefront/confirm-topup.js';
 
 	let { open, reason = null, choose, close }: {
 		open: boolean;
@@ -47,7 +48,7 @@
 		<li>Захиалгын кодоо манай Facebook хуудсанд илгээнэ.</li>
 		<li>Админ тоглоом, Game Pass-ийг тань тохируулна.</li>
 	</ol>
-	<p class="wait"><span aria-hidden="true">⚠️</span> {ADMIN_REPLY}</p>
+	<p class="wait"><span aria-hidden="true">⚠️</span> <b>Хариу:</b> {ADMIN_REPLY}<br><b>Robux:</b> {PENDING_WAIT}</p>
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 	<button type="button" class="main" onclick={go} disabled={busy}>{busy ? 'Түр хүлээнэ үү…' : 'Тийм, одоо төлөх'}</button>
 	<button type="button" class="back" onclick={close} disabled={busy}>Буцах</button>

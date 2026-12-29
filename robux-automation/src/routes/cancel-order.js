@@ -1,7 +1,7 @@
 // The buyer calls off an order they have not paid for.
 const { promisify } = require('node:util');
 const { requireBuyer } = require('./guards');
-const { buyerId } = require('../services/guest-buyer');
+const { buyerOf } = require('../services/guest-buyer');
 const { noStore, writeLimiter } = require('../middleware/anti-scraping');
 const orders = require('../services/orders');
 const wire = require('../services/wire');
@@ -15,7 +15,8 @@ async function cancel(tx, req) {
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id <= 0) refuse(400, 'Захиалгын дугаар буруу байна.');
   const order = await orders.getOrder(tx, id);
-  if (!order || order.user_id !== buyerId(req)) refuse(404, 'Захиалга олдсонгүй.');
+  const buyer = order && await buyerOf(tx, req, order);
+  if (!buyer) refuse(404, 'Захиалга олдсонгүй.');
   if (order.status === S.CANCELLED) return;
 
   const reference = order.payment_reference;
@@ -30,7 +31,7 @@ async function cancel(tx, req) {
 
   await promisify(tx.reverseReferralEarning)(id);
   await promisify(tx.appendAuditLog)({
-    actorType: 'user', actorId: buyerId(req), actorName: req.session.username || req.session.guest?.username,
+    actorType: 'user', actorId: order.user_id, actorName: buyer.username,
     action: 'order.cancelled', entityType: 'order', entityId: id,
     details: { method: order.delivery_method, amountMnt: order.amount_mnt }
   });

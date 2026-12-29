@@ -4,6 +4,7 @@ const { forgetFunds } = require('./group-balance');
 const orders = require('./orders');
 const { recordAcceptedJoin } = require('./group-eligibility');
 const { checkVip } = require('./group-vip');
+const { checkRecipientVip } = require('./recipient-vip');
 const { ACTIONS, recordSystemAction } = require('./audit');
 
 function getSettingValue(dbHelpers, key) {
@@ -120,7 +121,36 @@ async function checkBuyerVip(dbHelpers, user, groupId) {
 // order as far towards delivery as it can get today and reports where it
 // stopped; the poller simply calls it again tomorrow. Returns
 // delivered:false (rather than throwing) for every ordinary "not yet" case.
+//
+// Whatever stopped it is noted on the order, for the admin to read.
 async function attemptGroupDelivery(dbHelpers, orderId) {
+  const hold = (reason) => new Promise((resolve) => {
+    dbHelpers.setDeliveryHold(orderId, reason, (error) => {
+      if (error) console.warn(`Could not note why order #${orderId} is waiting:`, error.message);
+      resolve();
+    });
+  });
+  try {
+    const outcome = await deliverGroupOrder(dbHelpers, orderId);
+    if (!outcome.delivered && outcome.reason !== 'already_processing') await hold(outcome.reason);
+    return outcome;
+  } catch (error) {
+    if (!['ORDER_NOT_FOUND', 'WRONG_METHOD', 'WRONG_STATUS'].includes(error.code)) {
+      await hold(String(error.code || 'check_failed').toLowerCase());
+    }
+    throw error;
+  }
+}
+
+// What to do with an order for an account somebody only named. Nobody is let
+// into the group on the strength of a typed name, and no clock is kept.
+const GUEST_HOLD = { not_member: 'awaiting_join', waiting: 'membership_too_new', restricted: 'payout_restricted' };
+async function checkGuestOrder(dbHelpers, order) {
+  const vip = await checkRecipientVip(dbHelpers, order.roblox_id, { fresh: true });
+  return { ready: vip.status === 'ready', reason: GUEST_HOLD[vip.status] || 'payout_unconfirmed', eligibility: vip };
+}
+
+async function deliverGroupOrder(dbHelpers, orderId) {
   const order = await new Promise((resolve, reject) => {
     dbHelpers.getOrderWithUser(orderId, (error, row) => (error ? reject(error) : resolve(row)));
   });
@@ -149,26 +179,28 @@ async function attemptGroupDelivery(dbHelpers, orderId) {
   // Step 1 — let them in if they're waiting at the door. This starts the
   // membership clock and is worth doing even though it can't possibly make
   // today's payout succeed.
-  await admitPendingJoinRequest(dbHelpers, order, groupId, bot.cookie, bot.totp_secret);
+  if (!order.guest) await admitPendingJoinRequest(dbHelpers, order, groupId, bot.cookie, bot.totp_secret);
 
   // Step 2 — would Roblox pay this account? The same question the buyer was
   // sold on, so the two cannot disagree. checkVip also syncs the
   // local record against Roblox, so a member admitted just now is picked up
   // here with a fresh joined_at rather than being missed entirely.
-  const eligibility = await checkVip(
+  const guest = order.guest ? await checkGuestOrder(dbHelpers, order) : null;
+  if (guest && !guest.ready) return { delivered: false, reason: guest.reason, eligibility: guest.eligibility };
+  const eligibility = guest ? guest.eligibility : await checkVip(
     dbHelpers,
     { id: order.user_id, roblox_id: order.roblox_id },
     groupId
   );
 
-  if (!eligibility.isMember) {
+  if (!guest && !eligibility.isMember) {
     return { delivered: false, reason: 'awaiting_join', eligibility };
   }
   if (eligibility.status === 'ineligible' || eligibility.status === 'unknown') {
     // Roblox says no, or contradicts itself. Nothing is sent; the order waits.
     return { delivered: false, reason: eligibility.reason, eligibility };
   }
-  if (!eligibility.eligible) {
+  if (!guest && !eligibility.eligible) {
     // A member, but not for long enough. Roblox would refuse the payout, so
     // the order simply waits — the poller will pick it up once the clock
     // matures, with no admin involvement needed.
@@ -184,6 +216,12 @@ async function attemptGroupDelivery(dbHelpers, orderId) {
   // this order and we must not issue a payout of our own.
   const claimed = await orders.claimForFulfillment(dbHelpers, orderId);
   if (!claimed) {
+    return { delivered: false, reason: 'already_processing' };
+  }
+  // An admin may have taken it over while Roblox was being asked. Once claimed
+  // they no longer can, so what the row says now is final.
+  if ((await orders.getOrder(dbHelpers, orderId)).delivery_method !== 'group') {
+    await orders.releaseFulfillmentClaim(dbHelpers, orderId, null);
     return { delivered: false, reason: 'already_processing' };
   }
 

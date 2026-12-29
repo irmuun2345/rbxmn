@@ -97,16 +97,20 @@ async function run() {
 
     // The same order again, not a second one.
     assert.equal((await guest('/guest/orders', { recipientId: '999000001', robuxAmount: 300 })).orderId, made.orderId);
-    // Another name while it is open: refused, not paid to the wrong account.
+    // Another name while it is open: an order of its own, on its own account.
     await guest('/guest/recipient', { username: 'LittleOne' });
     const other = await guest('/guest/orders', { recipientId: '777', robuxAmount: 300 });
-    assert.equal(other.status, 409);
-    assert.equal(other.reason, 'guest_order_open');
+    assert.equal(other.status, 'awaiting_payment');
+    assert.notEqual(other.orderId, made.orderId);
 
-    // What the guest sees is their own order and nothing of the account's.
+    // What the guest sees is their own orders and nothing of the account's.
     const listed = await guest('/guest/orders');
-    assert.deepEqual(listed.gamePasses.map((each) => each.id), [made.orderId]);
-    assert.deepEqual(listed.user, { id: '999000001', username: 'DevTester' });
+    assert.deepEqual(listed.gamePasses.map((each) => [each.id, each.recipient_id, each.recipient_username]),
+      [[other.orderId, '777', 'LittleOne'], [made.orderId, '999000001', 'DevTester']]);
+    for (const secret of ['fulfillment_error', 'delivery_hold', 'reviewed_by_admin_id', 'user_id', 'guest_owner'])
+      assert.ok(!(secret in listed.gamePasses[0]), secret);
+    // Each is paid for as itself: the other one's recipient does not fit.
+    assert.equal((await guest(`/orders/${other.orderId}/checkout`, { recipientId: '999000001', confirmed: true })).reason, 'account_changed');
     const profile = await guest('/profile');
     assert.equal(profile.status, 401);
     assert.equal(profile.guest, true);
@@ -120,11 +124,12 @@ async function run() {
     // Nor the other way round, nor from another browser that typed the name.
     assert.deepEqual((await owner('/profile')).gamePasses.map((each) => each.id), [mine.id]);
     assert.equal((await owner(`/orders/${made.orderId}/checkout`, { recipientId: ownerId, confirmed: true })).status, 403);
-    assert.equal((await owner('/guest/orders')).status, 409);
+    assert.equal((await owner('/guest/orders')).status, 401);
     const stranger = browser();
     assert.equal((await stranger(`/orders/${made.orderId}/checkout`, pay)).status, 401);
     await stranger('/guest/recipient', { username: 'DevTester' });
-    assert.equal((await stranger('/guest/orders')).status, 401);
+    assert.deepEqual((await stranger('/guest/orders')).gamePasses, [], 'typing the name shows nothing');
+    assert.equal((await stranger(`/orders/${made.orderId}/checkout`, pay)).status, 403);
     const second = await stranger('/guest/orders', { recipientId: '999000001', fruitId: 'nope' });
     assert.equal(second.status, 400);
     assert.deepEqual((await stranger('/guest/orders')).gamePasses, []);
@@ -159,6 +164,44 @@ async function run() {
     assert.equal((await child(`/orders/${fruit.orderId}/cancel`, { confirmed: true })).status, 'cancelled');
     await child('/guest/recipient', { username: 'DevTester' });
     assert.equal((await child('/guest/orders', { recipientId: '999000001', robuxAmount: 100 })).status, 'awaiting_payment');
+    // The cancelled one is still a receipt.
+    assert.deepEqual((await child('/guest/orders')).gamePasses.map((each) => each.status), ['awaiting_payment', 'cancelled']);
+
+    // Two tabs ordering for the same account end up on one guest, and both
+    // orders stay in the list.
+    const tabs = browser();
+    await tabs('/guest/recipient', { username: 'DevTester' });
+    await tabs('/guest/recipient', { username: 'LittleOne' });
+    const both = await Promise.all([
+      tabs('/guest/orders', { recipientId: '999000001', robuxAmount: 100 }),
+      tabs('/guest/orders', { recipientId: '777', robuxAmount: 200 })
+    ]);
+    assert.deepEqual((await tabs('/guest/orders')).gamePasses.map((each) => each.id).sort(), both.map((each) => each.orderId).sort());
+
+    // Paid and on its way: the same thing again is that order, something else is new.
+    await sql("UPDATE game_passes SET status='fulfillment_pending' WHERE id=$1", [both[0].orderId]);
+    assert.equal((await tabs('/guest/orders', { recipientId: '999000001', robuxAmount: 100 })).orderId, both[0].orderId);
+    assert.notEqual((await tabs('/guest/orders', { recipientId: '999000001', robuxAmount: 500 })).orderId, both[0].orderId);
+
+    // A session from before orders had an owner key brings its order along,
+    // and nobody else can claim that guest afterwards.
+    const guests = require('../src/services/guest-buyer');
+    const [{ id: early }] = await sql("INSERT INTO users(username,guest_username,guest_roblox_id) VALUES('Early#1','Early',4242) RETURNING id");
+    const [{ id: earlyOrder }] = await sql(`INSERT INTO game_passes(user_id,name,price,status,amount_mnt,payment_reference,delivery_method)
+      VALUES($1,'Test',100,'fulfillment_pending',3000,'RBX-EARLY1','manual') RETURNING id`, [early]);
+    const before = { sessionID: 'one', session: { guest: { id: early } } };
+    const thief = { sessionID: 'two', session: { guest: { id: early } } };
+    assert.equal((await guests.buyerOf(dbHelpers, before, { id: earlyOrder, user_id: early })).recipientId, '4242');
+    assert.equal(await guests.buyerOf(dbHelpers, thief, { id: earlyOrder, user_id: early }), null);
+    assert.equal(before.session.guest, undefined);
+
+    // The price they were shown is the price they pay, or they are asked again.
+    const priced = browser();
+    await priced('/guest/recipient', { username: 'DevTester' });
+    const shown = { recipientId: '999000001', robuxAmount: 300, robux: 300, amountMnt: 8000 };
+    assert.equal((await priced('/guest/orders', shown)).reason, 'price_changed');
+    assert.deepEqual((await priced('/guest/orders')).gamePasses, []);
+    assert.equal((await priced('/guest/orders', { ...shown, amountMnt: 8100 })).status, 'awaiting_payment');
 
     console.log('guest-order-test passed');
   } finally { server.close(); }

@@ -38,7 +38,7 @@ export function vipView(vip) {
   if (vip.status === 'not_member') return {
     ...wait,
     title: 'Та манай группт нэгдээгүй байна.',
-    text: `Группт нэгдсэнээс хойш ${days} хоног болоход VIP нээгдэнэ.`
+    text: `Группт нэгдсэнээс хойш ${days} хоногийн дараа Roblox зөвшөөрвөл VIP нээгдэнэ.`
   };
   if (vip.eligible) return {
     tone: 'open',
@@ -49,8 +49,8 @@ export function vipView(vip) {
 
   return {
     ...wait,
-    title: vip.unlocksAt ? `VIP ${day(vip.unlocksAt)}-нд нээгдэнэ.` : 'VIP эрх нээгдээгүй байна.',
-    text: (vip.unlocksAt ? `${daysUntil(vip.unlocksAt)} хоног үлдлээ.` : `Группт ${days} хоног гишүүн байхад нээгдэнэ.`)
+    title: vip.unlocksAt ? `VIP ${day(vip.unlocksAt)}-нд нээгдэх боломжтой.` : 'VIP эрх нээгдээгүй байна.',
+    text: (vip.unlocksAt ? `${daysUntil(vip.unlocksAt)} хоног үлдлээ.` : `Группт ${days} хоног гишүүн байсны дараа Roblox зөвшөөрвөл нээгдэнэ.`)
       + (vip.estimated ? ' Группт нэгдсэн огноо тодорхойгүй тул үүнээс эрт нээгдэж магадгүй.' : '')
   };
 }

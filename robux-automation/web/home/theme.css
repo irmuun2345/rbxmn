@@ -99,7 +99,7 @@
 .lp-circle.is-1 { width: 150px; height: 150px; right: -40px; top: -40px; }
 .lp-circle.is-2 { width: 110px; height: 110px; right: 46px; bottom: 70px; border-width: 2px; }
 .lp-circle.is-dotted { width: 190px; height: 190px; left: -60px; bottom: -70px; border: 2px dotted #6d98ff; }
-.lp-circle.is-small { width: 38px; height: 38px; left: 46%; top: 22%; border-width: 2px; }
+.lp-circle.is-small { width: 38px; height: 38px; left: 80%; top: 32%; border-width: 2px; }
 
 .lp-plus {
   right: 110px;
@@ -207,26 +207,28 @@
   .lp-sticker { display: none; }
 }
 
+/* Phones: a short banner, so the calculator starts on the first screen, with
+   nothing drawn behind the words. */
 @media (max-width: 640px) {
-  .lp-art { min-height: 250px; border-radius: 24px; }
+  .lp-ribbon { margin-bottom: 0.7rem; font-size: 0.8rem; }
 
-  .lp-art-copy { max-width: 62%; padding: 1.25rem; }
+  .lp-main { gap: 0.8rem; }
 
-  .lp-art-copy h1 { font-size: 1.85rem; }
+  .lp-art { min-height: 0; border-radius: 22px; }
 
-  .lp-lede { font-size: 0.85rem; }
+  .lp-art-copy { max-width: 66%; padding: 0.9rem 0 0.9rem 1rem; }
 
-  .lp-kicker { margin-bottom: 0.5rem; font-size: 0.7rem; }
+  .lp-art-copy h1 { margin-bottom: 0.35rem; font-size: 1.45rem; }
 
-  .lp-art-band { height: 110px; }
+  .lp-lede { font-size: 0.8rem; line-height: 1.4; }
 
-  .lp-art-lead-slot { width: 40%; right: 2%; }
+  .lp-kicker { margin-bottom: 0.4rem; padding: 0.1rem 0.5rem; font-size: 0.64rem; }
 
-  .lp-art-second { display: none; }
+  .lp-art-band { left: 68%; right: -30%; top: 45%; height: 80px; }
 
-  .lp-circle.is-1 { width: 100px; height: 100px; }
+  .lp-art-lead-slot { right: 1%; bottom: 0; width: 31%; }
 
-  .lp-plus { right: 70px; top: 14px; font-size: 1.1rem; }
+  .lp-art-second, .lp-art-deco span:not(.lp-circle.is-1) { display: none; }
 
-  .lp-cross.is-1 { top: 92px; }
+  .lp-circle.is-1 { width: 90px; height: 90px; }
 }

@@ -16,7 +16,7 @@ dialog.rbx-review {
 .rbx-review.is-vip .review-banner { background:linear-gradient(100deg,#2545ca,#337bff) }
 .rbx-review .review-banner small { font-weight:900; font-size:clamp(10px,2.8vw,13px); color:#fff8c2; letter-spacing:.05em }
 .rbx-review .review-banner h2 { font-size:clamp(37px,11vw,57px); font-weight:1000; line-height:1.06; letter-spacing:-.055em; margin:5px 0; color:white; text-shadow:0 3px #70142a70 }
-.rbx-review.is-vip h2 { max-width:62%; font-size:clamp(25px,8vw,35px) }
+.rbx-review.is-vip .review-banner h2 { max-width:62%; font-size:clamp(25px,8vw,35px) }
 .rbx-review .review-banner b { font-size:clamp(16px,4vw,21px); font-weight:900 }
 .rbx-review .review-banner img { width:44%; position:absolute; top:-4%; right:-3%; z-index:-1; transform:rotate(7deg); filter:drop-shadow(-3px 3px 0 white) }
 .rbx-review .review-content { padding:clamp(16px,4vw,24px); display:grid; gap:14px; font-size:15px; line-height:1.42; font-weight:700 }

@@ -144,7 +144,8 @@ class AuthController {
       // An admin who also signs in as a customer in the same browser (to test
       // the shop) keeps their dashboard login. It is carried across the new
       // session id, so rotating the id still protects against fixation.
-      const { adminId, adminUsername } = req.session;
+      // So are the orders placed from this browser before signing in.
+      const { adminId, adminUsername, guestKey, guest } = req.session;
       await new Promise((resolve, reject) => {
         req.session.regenerate((error) => (error ? reject(error) : resolve()));
       });
@@ -152,6 +153,8 @@ class AuthController {
         req.session.adminId = adminId;
         req.session.adminUsername = adminUsername;
       }
+      if (guestKey) req.session.guestKey = guestKey;
+      if (guest) req.session.guest = guest;
     }
 
     if (grant && grant.expiresAt > Date.now()) {

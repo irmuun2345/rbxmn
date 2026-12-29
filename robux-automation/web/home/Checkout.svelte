@@ -9,6 +9,7 @@
 	import { checkout } from './checkout/store.svelte';
 	import AmountGrid from './checkout/AmountGrid.svelte';
 	import MethodList from './checkout/MethodList.svelte';
+	import GuestOrders from './checkout/GuestOrders.svelte';
 	import OrderView from './checkout/OrderView.svelte';
 	import JoinPrompt from './checkout/JoinPrompt.svelte';
 	import GamePrompt from './checkout/GamePrompt.svelte';
@@ -64,7 +65,9 @@
 	}
 
 	onMount(() => {
-		checkout.boot();
+		checkout.boot().then(tick).then(() => {
+			if (location.hash === '#my-orders') document.getElementById('my-orders')?.scrollIntoView({ block: 'center' });
+		});
 	});
 </script>
 
@@ -103,15 +106,15 @@
 			<AmountGrid />
 		{#if !checkout.selected}
 			<div class="lp-steps">
-				<div><b>2</b><span><strong>Аккаунт, хүргэлтээ шалгана</strong><small>Нэрээ бичих эсвэл Roblox-оор нэвтэрч, хүлээн авах аргаа сонгоно.</small></span></div>
+				<div><b>2</b><span><strong>Аккаунт, хүргэлтээ шалгана</strong><small>Нэрээ бичих эсвэл Roblox-оор нэвтэрч, хэзээ орохыг төлөхөөсөө өмнө харна.</small></span></div>
 				<div><b>3</b><span><strong>Төлөөд явцаа хянана</strong><small>QPay эсвэл банкны апп. Баримт илгээх шаардлагагүй.</small></span></div>
 			</div>
 		{/if}
 		<!-- Once the methods are listed, each one carries its own wait. -->
 		{#if !listed}
 		<div class="lp-timing" aria-live="polite">
-			{#if !checkout.selected || !checkout.method}
-				<div class="pending-time"><b>5 хоног</b><span><strong>Pending Robux</strong> · Game Pass зарагдсанаас хойш ойролцоогоор 5 хоногийн дараа ашиглана.</span></div>
+			{#if !checkout.selected}
+				<div class="pending-time"><b>5 хоног</b><span><strong>Энгийн цэнэглэлт (Pending Robux)</strong> · Game Pass зарагдсанаас хойш ойролцоогоор 5 хоногийн дараа ашиглана.</span></div>
 			{/if}
 			<div class="vip-time" class:is-open={vip?.tone === 'open'} class:is-blocked={vip?.tone === 'blocked'}>
 				<b>{vip?.badge ?? `VIP ${days} хоног`}</b><span>
@@ -128,7 +131,7 @@
 						<button type="button" class="lp-link" disabled={checkout.vipState === 'checking'} onclick={() => checkout.loadVip()}>{checkout.vipState === 'checking' ? 'Шалгаж байна…' : 'Дахин шалгах'}</button>
 					{/if}
 				{:else}
-					<strong>Админы оролцоогүй шууд цэнэглэлт.</strong> Группт {days} хоног гишүүн байхад нээгдэнэ.
+					<strong>Админы оролцоогүй шууд цэнэглэлт.</strong> Манай группт {days} хоног гишүүн байсан, Roblox зөвшөөрсөн аккаунтад нээлттэй.
 					{#if checkout.vipState === 'error'}
 						<button type="button" class="lp-link" onclick={() => checkout.loadVip()}>Таны эрхийг шалгаж чадсангүй. Дахин шалгах</button>
 					{/if}
@@ -162,8 +165,9 @@
 			{/if}
 		{/if}
 	{/if}
+	{#if checkout.guestOrders.length}<GuestOrders />{/if}
 	<div class="lp-self">
-		<a href="/app#orders">Миний захиалга</a>
+		{#if checkout.session === 'in' || !checkout.guestOrders.length}<a href="/app#orders">Миний захиалга</a>{/if}
 		{#if !(checkout.order ? checkout.order.method === 'fruit' : checkout.shop === 'fruit')}
 		<details><summary>Төлсөн ч Robux ороогүй бол яах вэ?</summary>
 			<p>Мөнгө суутгагдсан бол дахин төлөхгүйгээр «Миний захиалга» хэсэгт төлөвөө шалгаарай. Game Pass зарагдсан бол <a href="https://www.roblox.com/transactions" target="_blank" rel="noopener noreferrer">Roblox / My Transactions</a> хэсгээс Pending Robux-аа харна. VIP эрх нь өмнөх Pending хугацааг богиносгохгүй.</p>

@@ -1,3 +1,4 @@
+const { mayHaveOrders } = require('../services/guest-buyer');
 const { computeLevel, parseThresholds } = require('../services/levels');
 const { ORDER_STATUS } = require('../services/order-status');
 const { loadBuyerContext } = require('../services/buyer-context');
@@ -45,8 +46,11 @@ class ProfileController {
           robloxId: user.roblox_id,
           createdAt: user.created_at
         },
+        // This browser has also ordered by username alone.
+        guest: mayHaveOrders(req),
         phoneLinked: Boolean(phone),
-        gamePasses,
+        // The admin's note on why a payout is waiting is not for the buyer.
+        gamePasses: gamePasses.map(({ delivery_hold: _hold, ...order }) => order),
         level: { totalPurchasedRobux, ...levelInfo }
       });
     } catch (error) {

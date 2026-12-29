@@ -33,7 +33,7 @@
 <dialog class="lp-modal" bind:this={dialog} onclose={() => {checkout.closeJoinPrompt();error='';}} aria-labelledby="join-title">
 	<h3 id="join-title">Манай группд нэгдэнэ үү</h3>
 	<p><b>@{checkout.username}</b> аккаунтаар Roblox дээр <b>Join</b> дарна уу. Нэгдмэгц энэ хуудас өөрөө мэдээд төлбөр рүү шилжинэ. Дараа нь Roblox-ийн цонхоо хаахад болно.</p>
-	<p>Энэ захиалгаа одоо төлж болно. Группт 14 хоног гишүүн байхад VIP эрх нээгдэнэ.</p>
+	<p>Энэ захиалгаа одоо төлж болно. Группт 14 хоног гишүүн байсны дараа VIP эрх нээгдэх боломжтой.</p>
 	{#if checkout.watchingJoin && !checkout.confirmingJoin}
 		<p class="lp-join-wait" role="status"><span class="lp-spinner" aria-hidden="true"></span> Таныг группд нэгдэхийг хүлээж байна…</p>
 	{/if}

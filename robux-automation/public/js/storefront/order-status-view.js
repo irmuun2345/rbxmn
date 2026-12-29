@@ -88,6 +88,8 @@ const UNKNOWN_VIEW = {
 const SENDING = ['payment_submitted', 'payment_approved', 'fulfillment_pending', 'fulfillment_processing'];
 export const isSending = (status, method) => method === 'group' && SENDING.includes(status);
 export const QUICK_CHECKS = 30;
+// Still waiting when the quick checks are over: say so, promise nothing new.
+const CHECKING_NOTE = 'Төлбөр баталгаажлаа. Хүргэлтийг шалгаж байна. Дахин төлөх шаардлагагүй.';
 export const SENDING_TEXT = {
   label: 'Robux илгээж байна',
   note: 'Төлбөр баталгаажлаа. Robux таны хаягт орж байна. Энэ хуудас өөрөө шинэчлэгдэнэ.'
@@ -102,10 +104,25 @@ export function canRequestRefund(status, method, reference) {
     ['payment_approved','fulfillment_pending'].includes(status);
 }
 
+const usableFrom = (completedAt) => {
+  const at = completedAt ? Date.parse(completedAt) + 5 * 86400000 : NaN;
+  return Number.isFinite(at)
+    ? new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ulaanbaatar', year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
+    : '';
+};
+
+/** The money side of an order, on its own: "paid" says nothing of delivery. */
+export function paymentLabel(status) {
+  if (status === 'cancelled') return 'Цуцалсан';
+  if (status === 'refunded') return 'Буцаасан';
+  if (['requested', 'awaiting_payment', 'payment_rejected'].includes(status)) return 'Төлөөгүй';
+  return ['payment_submitted', 'under_review'].includes(status) ? 'Шалгаж байна' : 'Төлсөн';
+}
+
 export function statusView(status, method, completedAt, requestedAt) {
   const view = ORDER_STATUS_VIEW[status] || UNKNOWN_VIEW;
   if (method === 'fruit') {
-    if (status === 'completed') return {...view, label:'Жимс хүргэгдсэн', note:'Оператор таны Permanent Fruit захиалгыг хүргэлээ.'};
+    if (status === 'completed') return {...view, label:'Жимс хүргэгдсэн', note:'Оператор Permanent Fruit жимсийг тоглоом дотор хүргэлээ.'};
     if (['payment_approved','fulfillment_pending','fulfillment_processing'].includes(status))
       return {...view, label:'Жимсний хүргэлт хүлээгдэж байна', note:'Төлбөр баталгаажлаа. Захиалгын ID-гаа Facebook хуудсанд нэг удаа илгээнэ үү.'};
   }
@@ -119,16 +136,20 @@ export function statusView(status, method, completedAt, requestedAt) {
   }
   if (method === 'manual' && ['payment_approved','fulfillment_pending','fulfillment_processing'].includes(status))
     return {...view, label:'Админы тохируулгыг хүлээж байна', note:'Төлбөр баталгаажлаа. Захиалгын кодоо манай Facebook хуудсанд илгээнэ үү. ' + ADMIN_REPLY};
+  // An admin picks the way that works. Only a game pass is held by Roblox.
+  if (method === 'manual' && status === 'completed') {
+    const date = usableFrom(completedAt);
+    return {...view, note:'Админ цэнэглэлтийг хийж дууслаа. Game Pass-аар хийсэн бол Robux эхлээд Pending хэсэгт ойролцоогоор 5 хоног байна' +
+      (date ? ', ашиглах боломжтой болох тооцоолсон өдөр — ' + date : '') + '.'};
+  }
+  if (method === 'group' && SENDING.includes(status)) return {...view, note:CHECKING_NOTE};
   if (method === 'group' && status === 'completed')
     return {...view, note:'VIP цэнэглэлт амжилттай хүрсэн тул төлбөр буцаахгүй.'};
   if (method !== 'gamepass') return view;
   if (status === 'fulfillment_processing') return {...view, note:
     'Манай bot таны Game Pass-ийг авч байна. Гүйлгээний хариу гартал түр хүлээнэ үү.'};
   if (status === 'completed') {
-    const estimated = completedAt ? Date.parse(completedAt) + 5 * 86400000 : NaN;
-    const date = Number.isFinite(estimated)
-      ? new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ulaanbaatar', year: 'numeric', month: '2-digit', day: '2-digit' }).format(estimated)
-      : '';
+    const date = usableFrom(completedAt);
     return { ...view, label: 'Game Pass зарагдсан', note:
       'Robux эхлээд Pending хэсэгт орно. Хүлээлгийн хугацаа ойролцоогоор 5 хоног. ' +
       (date ? 'Ашиглах боломжтой болох тооцоолсон өдөр — ' + date + '. ' : '') +

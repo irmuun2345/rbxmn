@@ -11,7 +11,8 @@ const { vipCapacity, overCapacityMessage } = require('../services/group-balance'
 const { contactUrl } = require('../services/manual-route');
 const { describeDeliveryFailure } = require('../services/delivery-errors');
 const { ORDER_STATUS } = require('../services/order-status');
-const { buyerId } = require('../services/guest-buyer');
+const { buyerOf } = require('../services/guest-buyer');
+const { checkRecipientVip, publicVip } = require('../services/recipient-vip');
 
 function provider() {
   return (process.env.PAYMENT_PROVIDER || 'bonum').trim().toLowerCase();
@@ -107,6 +108,18 @@ class PaymentController {
     }
   }
 
+  // The same check for a guest's order. They were told how it will be delivered and
+  // are asked again if that changed, so it is never moved, and an automatic
+  // order goes to payment only on a fresh yes from Roblox.
+  async guestGate(order) {
+    if (order.delivery_method !== 'group') return {};
+    const { roblox_id: robloxId } = await orders.getOrderWithUser(this.dbHelpers, order.id);
+    const vip = await checkRecipientVip(this.dbHelpers, robloxId, {
+      robux: Number(order.delivered_robux || order.price), fresh: true
+    });
+    return vip.status === 'ready' ? {} : { guestVip: publicVip(vip) };
+  }
+
   // Provider availability and support contact for operator delivery.
   getPaymentMethods(req, res) {
     res.json({
@@ -134,7 +147,7 @@ class PaymentController {
     if (provider() === 'wire') {
       try {
         const invoice = await wire.createInvoice(this.dbHelpers, {
-          ...order, ownerId: buyerId(req), amountMnt: Number(amountMnt)
+          ownerId: req.session.userId, ...order, amountMnt: Number(amountMnt)
         });
         if (invoice.processing) return res.status(409).json({ success: false,
           error: 'Төлбөрийг шалгаж байна. Дахин төлөх хэрэггүй. Захиалгын төлөвөө шинэчилнэ үү.' });
@@ -180,8 +193,13 @@ class PaymentController {
       if (!order) {
         return res.status(404).json({ success: false, error: 'Захиалга олдсонгүй.' });
       }
-      if (order.user_id !== buyerId(req)) {
+      const buyer = await buyerOf(this.dbHelpers, req, order);
+      if (!buyer) {
         return res.status(403).json({ success: false, error: 'Энэ захиалга танийх биш байна.' });
+      }
+      if (String(req.body?.recipientId) !== buyer.recipientId) {
+        return res.status(409).json({ success: false, reason: 'account_changed',
+          error: 'Хүлээн авах аккаунт өөрчлөгдсөн байна. Хуудсаа шинэчлээд дахин шалгана уу.' });
       }
       if (![ORDER_STATUS.AWAITING_PAYMENT, ORDER_STATUS.PAYMENT_REJECTED].includes(order.status)) {
         return res.status(409).json({
@@ -190,7 +208,13 @@ class PaymentController {
         });
       }
 
-      const gate = await this.groupGateBeforePayment(order);
+      const gate = buyer.guest ? await this.guestGate(order) : await this.groupGateBeforePayment(order);
+      if (gate.guestVip) {
+        return res.status(409).json({
+          success: false, reason: 'guest_vip_changed', vip: gate.guestVip,
+          error: 'Шууд цэнэглэх боломжтой эсэхийг одоогоор баталгаажуулж чадсангүй. Төлбөр аваагүй байна.'
+        });
+      }
       if (gate.joinRequired) {
         return res.status(409).json({
           success: false,
@@ -213,7 +237,7 @@ class PaymentController {
       }
 
       await this.startCheckout(res, {
-        entityType: 'order', entityId: order.id,
+        entityType: 'order', entityId: order.id, ownerId: order.user_id,
         reference: order.payment_reference,
         amountMnt: order.amount_mnt,
         returnPath: '/#checkout'

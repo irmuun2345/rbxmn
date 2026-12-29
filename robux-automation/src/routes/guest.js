@@ -1,9 +1,14 @@
 // Ordering with only a Roblox username. See services/guest-buyer.js.
 const { promisify } = require('node:util');
-const { noStore, writeLimiter, requireBrowserContext } = require('../middleware/anti-scraping');
+const { noStore, writeLimiter, publicDataLimiter, requireBrowserContext } = require('../middleware/anti-scraping');
 const guests = require('../services/guest-buyer');
+const { checkRecipientVip, publicVip } = require('../services/recipient-vip');
+const { contactUrl, MESSENGER_NOT_CONFIGURED_MESSAGE } = require('../services/manual-route');
+const { OPEN_FOR_BUYER } = require('../services/order-status');
+const orders = require('../services/orders');
 
 const refuse = (res, status, error, reason) => res.status(status).json({ success: false, error, ...(reason && { reason }) });
+const LOOK_AGAIN = 'Хүлээн авах аккаунт өөрчлөгдсөн байна. Нэрээ дахин бичнэ үү.';
 
 // Someone who signed in meanwhile orders as themselves.
 function signedOutOnly(req, res, next) {
@@ -19,7 +24,7 @@ module.exports = function registerGuestRoutes(app, { gamepassController }, { dbH
     try {
       const found = await guests.findRecipient(name);
       if (!found) return refuse(res, 404, `@${name} нэртэй Roblox аккаунт олдсонгүй. Username-ээ шалгаад дахин бичнэ үү.`);
-      req.session.guestRecipient = { robloxId: found.robloxId, username: found.username };
+      guests.confirmRecipient(req, found);
       res.json({
         success: true,
         user: { id: found.robloxId, username: found.username, displayName: found.displayName, avatar: await guests.headshot(found.robloxId) }
@@ -30,37 +35,68 @@ module.exports = function registerGuestRoutes(app, { gamepassController }, { dbH
     }
   });
 
-  // An admin delivers it: Robux to the account, or a fruit in the game.
-  app.post('/guest/orders', writeLimiter, noStore, signedOutOnly, async (req, res) => {
-    const chosen = req.session.guestRecipient;
-    if (!chosen || String(req.body?.recipientId) !== chosen.robloxId) {
-      return refuse(res, 409, 'Хүлээн авах аккаунт өөрчлөгдсөн байна. Нэрээ дахин бичнэ үү.', 'account_changed');
-    }
+  // Can the group pay that account this amount right now? Asked before the
+  // buyer is shown how it will be delivered and what it costs. Moves nothing.
+  // publicDataLimiter: checking again must not use up the right to order.
+  app.post('/guest/vip', publicDataLimiter, requireBrowserContext, noStore, signedOutOnly, async (req, res) => {
+    const chosen = guests.confirmedRecipient(req, req.body?.recipientId);
+    if (!chosen) return refuse(res, 409, LOOK_AGAIN, 'account_changed');
     try {
-      const guest = req.session.guest;
-      if (guest?.robloxId !== chosen.robloxId) {
-        // Never hand back an order for another account as if it were this one.
-        if (guest && await promisify(dbHelpers.getActiveOrderForUser)(guest.id)) {
-          return refuse(res, 409, `@${guest.username} аккаунтын захиалга дуусаагүй байна.`, 'guest_order_open');
-        }
-        req.session.guest = await guests.createGuest(dbHelpers, chosen);
-      }
+      const quote = await gamepassController.quotePackage(null, undefined, req.body.robuxAmount);
+      const vip = await checkRecipientVip(dbHelpers, chosen.robloxId, { robux: quote.deliveredRobux });
+      if (!['ready', 'not_member'].includes(vip.status)) console.log(`Guest VIP check: ${vip.status} (${vip.reason}).`);
+      res.json({ success: true, vip: publicVip(vip), robux: quote.deliveredRobux, amountMnt: quote.amountMnt });
+    } catch (error) {
+      if (error.code === 'PACKAGE_NOT_FOUND') return refuse(res, 400, '100-аас доошгүй бүхэл тоогоор Robux хэмжээг оруулна уу.');
+      console.error('Quoting a guest order failed:', error.message);
+      refuse(res, 500, 'Захиалгыг шалгаж чадсангүй. Дахин оролдоно уу.');
+    }
+  });
+
+  // `method` is what the buyer was shown and agreed to: 'group' is automatic,
+  // and refused unless Roblox still allows it. Anything else an admin delivers.
+  app.post('/guest/orders', writeLimiter, noStore, signedOutOnly, async (req, res) => {
+    const chosen = guests.confirmedRecipient(req, req.body?.recipientId);
+    if (!chosen) return refuse(res, 409, LOOK_AGAIN, 'account_changed');
+    try {
+      req.guest = await guests.guestFor(dbHelpers, req, chosen);
     } catch (error) {
       console.error('Starting a guest order failed:', error.message);
       return refuse(res, 500, 'Захиалга үүсгэж чадсангүй. Дахин оролдоно уу.');
     }
-    return req.body.fruitId === undefined
-      ? gamepassController.createManualOrder(req, res)
-      : gamepassController.createFruitOrder(req, res);
+    if (req.body.fruitId !== undefined) return gamepassController.createFruitOrder(req, res);
+    return req.body.method === 'group'
+      ? gamepassController.createGroupOrder(req, res)
+      : gamepassController.createManualOrder(req, res);
   });
 
-  // The orders placed from this browser, in the shape /profile answers.
-  app.get('/guest/orders', noStore, signedOutOnly, async (req, res) => {
-    const { guest } = req.session;
-    if (!guest) return refuse(res, 401, 'Захиалга олдсонгүй.');
+  // The automatic delivery they were promised is not certain any more, and
+  // they chose an admin instead. Only before paying, and only on their word.
+  app.post('/guest/orders/:id/operator', writeLimiter, noStore, async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1 || req.body?.confirmed !== true) return refuse(res, 400, 'Үйлдлээ баталгаажуулна уу.');
+    if (!contactUrl()) return refuse(res, 503, MESSENGER_NOT_CONFIGURED_MESSAGE);
     try {
-      const gamePasses = await promisify(dbHelpers.getGamePassesByUserId)(guest.id);
-      res.json({ success: true, user: { id: guest.robloxId, username: guest.username }, gamePasses });
+      const order = await orders.getOrder(dbHelpers, id);
+      if (!order || !await guests.buyerOf(dbHelpers, req, order)) return refuse(res, 404, 'Захиалга олдсонгүй.');
+      if (order.delivery_method !== 'manual') {
+        const { changes } = await promisify(dbHelpers.switchGroupOrderToManual)(id, OPEN_FOR_BUYER);
+        if (!changes) return refuse(res, 409, 'Захиалгын төлөв өөрчлөгдсөн байна. Төлөвөө шинэчилнэ үү.');
+      }
+      res.json({ success: true, deliveryMethod: 'manual' });
+    } catch (error) {
+      console.error('Moving a guest order to an admin failed:', error.message);
+      refuse(res, 500, 'Захиалгыг өөрчилж чадсангүй. Дахин оролдоно уу.');
+    }
+  });
+
+  // Every order placed from this browser by username, finished ones too. Kept
+  // readable after signing in: they are still this browser's receipts.
+  app.get('/guest/orders', noStore, async (req, res) => {
+    try {
+      const key = await guests.ownerKey(dbHelpers, req);
+      if (!key) return refuse(res, 401, 'Захиалга олдсонгүй.');
+      res.json({ success: true, gamePasses: await promisify(dbHelpers.getGuestOrders)(key) });
     } catch (error) {
       console.error('Reading guest orders failed:', error.message);
       refuse(res, 500, 'Захиалга уншиж чадсангүй.');

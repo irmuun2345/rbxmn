@@ -9,7 +9,7 @@ const {
   noStore,
   publicDataLimiter
 } = require('../middleware/anti-scraping');
-const { buyerId } = require('../services/guest-buyer');
+const { mayHaveOrders } = require('../services/guest-buyer');
 
 // A signed-in customer. Admin routes use requireAdminAuth instead — the two
 // session flags are separate, so a customer session can never reach an admin
@@ -17,13 +17,13 @@ const { buyerId } = require('../services/guest-buyer');
 function requireAuth(req, res, next) {
   if (req.session && req.session.userId) return next();
   // `guest` tells the checkout there may be an order placed without signing in.
-  return res.status(401).json({ success: false, error: 'Authentication required', ...(req.session?.guest && { guest: true }) });
+  return res.status(401).json({ success: false, error: 'Authentication required', ...(mayHaveOrders(req) && { guest: true }) });
 }
 
-// Whoever placed the order: a signed-in customer, or a guest who only gave a
-// username. For the few routes that act on one order and check who owns it.
+// Anyone who may own an order: a signed-in customer, or a browser that ordered
+// by username. Only for routes that then ask buyerOf() whose order it is.
 function requireBuyer(req, res, next) {
-  if (buyerId(req)) return next();
+  if (req.session?.userId || mayHaveOrders(req)) return next();
   return res.status(401).json({ success: false, error: 'Authentication required' });
 }
 

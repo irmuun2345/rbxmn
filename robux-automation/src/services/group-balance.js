@@ -20,7 +20,9 @@ async function readFunds(dbHelpers, groupId, fresh) {
   } catch (error) {
     console.warn(`Could not read group ${groupId} balance:`, error.message);
   }
-  fundsCache.set(groupId, { at: Date.now(), funds });
+  // A failed read is not remembered, so checking again can succeed.
+  if (funds === null) fundsCache.delete(groupId);
+  else fundsCache.set(groupId, { at: Date.now(), funds });
   return funds;
 }
 

@@ -293,6 +293,34 @@ details.lp-self{display:block}
 .lp-way .lp-fine { font-size: 0.78rem; text-align: center; }
 .lp-way .lp-way-wait { padding: 0.6rem 0.75rem; border-radius: 12px; background: var(--lp-orange-soft); color: #7a3f08; font-weight: 700; }
 
+/* The account behind a typed name, and what it can get. */
+.lp-found-live { display: grid; gap: 0.65rem; }
+.lp-found-live:empty { display: none; }
+.lp-found { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0.75rem; border: 1px solid var(--lp-line-strong); border-radius: 14px; background: #f1f5ff; }
+.lp-found img { width: 52px; height: 52px; border-radius: 50%; background: #dbe6ff; }
+.lp-found div { display: grid; min-width: 0; }
+.lp-found strong { font-weight: 900; overflow-wrap: anywhere; }
+.lp-found small { color: #526582; font-size: 0.82rem; font-weight: 700; overflow-wrap: anywhere; }
+.lp-note.is-vip, .lp-way .lp-note.is-vip { background: var(--lp-green-soft); color: #245f09; font-weight: 800; }
+.lp-way .lp-note.is-error { color: #b01e27; }
+.lp-way .lp-way-after { margin-top: -0.25rem; color: #7a3f08; font-size: 0.8rem; font-weight: 700; text-align: center; }
+
+/* ---------- orders placed by username ---------- */
+.lp-mine { display: grid; gap: 0.6rem; padding-top: 0.9rem; border-top: 1px solid #e1e9f6; scroll-margin-top: 90px; }
+.lp-mine header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 1rem; }
+.lp-mine h3 { margin: 0; font-size: 1rem; font-weight: 900; }
+.lp-mine ul { display: grid; gap: 0.45rem; max-height: 22rem; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.lp-mine li button { display: grid; gap: 0.25rem; width: 100%; padding: 0.7rem 0.85rem; border: 1.5px solid var(--lp-line); border-radius: 14px; background: #fff; color: var(--lp-ink); font: inherit; font-size: 0.84rem; font-weight: 700; text-align: left; cursor: pointer; }
+.lp-mine li button:hover, .lp-mine li button[aria-current='true'] { border-color: var(--lp-blue); background: #f5f8ff; }
+.lp-mine-top { display: flex; justify-content: space-between; gap: 0.75rem; font-size: 0.95rem; }
+.lp-mine-top strong { min-width: 0; font-weight: 900; overflow-wrap: anywhere; }
+.lp-mine-top b { white-space: nowrap; }
+.lp-mine-states { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.lp-mine i { padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--lp-blue-soft); color: var(--lp-blue-deep); font-size: 0.75rem; font-style: normal; font-weight: 800; }
+.lp-mine i.is-ok { background: var(--lp-green-soft); color: #245f09; }
+.lp-mine time { margin-left: auto; color: #526582; font-size: 0.75rem; }
+.lp-mine p { margin: 0; color: #526582; font-size: 0.78rem; font-weight: 600; line-height: 1.45; }
+
 /* ---------- methods ---------- */
 
 .lp-methods { display: grid; gap: 0.5rem; }

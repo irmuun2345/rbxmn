@@ -165,6 +165,7 @@ function createStubDb(initialStatus = ORDER_STATUS.FULFILLMENT_PENDING) {
   return {
     order,
     auditEntries: [],
+    setDeliveryHold(id, reason, callback) { if (order.status === 'fulfillment_pending') order.delivery_hold = reason; callback(null); },
     getOrderWithUser(id, callback) { callback(null, id === order.id ? { ...order } : null); },
     getGamePassById(id, callback) { callback(null, id === order.id ? { ...order } : null); },
     getSetting(key, callback) { callback(null, { value: settings[key] ?? '' }); },

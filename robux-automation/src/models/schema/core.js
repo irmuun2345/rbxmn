@@ -22,8 +22,14 @@ module.exports = function applyCoreSchema(db) {
   // apart from roblox_id, which only Roblox itself may vouch for.
   addMissingColumns(db, 'users', [
     ['guest_username', 'TEXT'],
-    ['guest_roblox_id', 'BIGINT']
-  ]);
+    ['guest_roblox_id', 'BIGINT'],
+    // Which browser this guest's orders belong to; see services/guest-buyer.js.
+    ['guest_owner', 'TEXT']
+  ], () => {
+    // One row per recipient per browser, however many tabs ask at once.
+    run(db, 'guest owner index', `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_guest_owner
+      ON users (guest_owner, guest_roblox_id)`);
+  });
 
   run(db, 'sessions table', `CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY,

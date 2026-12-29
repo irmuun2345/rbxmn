@@ -67,8 +67,13 @@ export async function restoreSession() {
   try {
     const data = await request('/profile');
     revealAuthenticated(data.user.username, [], { land: false });
-  } catch {
-    /* not signed in — the landing page is already the right thing to show */
+  } catch (error) {
+    // Not signed in. Orders placed by username live on the front page, so that
+    // is where «Миний захиалга» leads; anyone else gets the sign-in sheet.
+    if (error.data?.guest && window.location.hash === '#orders') {
+      window.location.replace('/#my-orders');
+      return new Promise(() => {});
+    }
   }
 }
 

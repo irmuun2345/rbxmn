@@ -106,7 +106,7 @@ function claimForFulfillment(dbHelpers, orderId) {
     orderId,
     [ORDER_STATUS.FULFILLMENT_PENDING],
     ORDER_STATUS.FULFILLMENT_PROCESSING,
-    { fulfillment_started_at: new Date().toISOString(), fulfillment_error: null }
+    { fulfillment_started_at: new Date().toISOString(), fulfillment_error: null, delivery_hold: null }
   );
 }
 

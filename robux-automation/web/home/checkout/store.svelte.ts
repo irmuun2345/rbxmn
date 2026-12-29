@@ -60,8 +60,20 @@ export type Access = {
   pending: { available: boolean; needsGame: boolean; universeIds?: string[]; reason: string };
 };
 
+/** The account a username-only order is for. Signed-in orders have none. */
+export type Recipient = { id: string; username: string; displayName?: string; avatar?: string | null };
+
+/** Whether the group can pay that account; see src/services/recipient-vip.js. */
+export type GuestVip = {
+  status: 'ready' | 'waiting' | 'restricted' | 'not_member' | 'low_balance' | 'unknown' | 'off';
+  requiredDays?: number;
+  daysRemaining?: number;
+};
+
 export type Order = {
   id: number;
+  recipient?: Recipient;
+  createdAt?: string;
   reference: string;
   amountMnt: number;
   status: string;
@@ -76,6 +88,9 @@ export type Order = {
 
 type OrderRow = {
   id: number;
+  recipient_id?: string;
+  recipient_username?: string;
+  created_at?: string;
   status: string;
   payment_reference: string;
   amount_mnt: number;
@@ -93,6 +108,8 @@ const asMethod = (value: string): MethodId => ((['fruit', 'group', 'robux_send',
 
 const fromRow = (row: OrderRow): Order => ({
   id: row.id,
+  recipient: row.recipient_id ? { id: row.recipient_id, username: row.recipient_username || '' } : undefined,
+  createdAt: row.created_at,
   reference: row.payment_reference,
   amountMnt: Number(row.amount_mnt),
   status: row.status,
@@ -106,8 +123,9 @@ const fromRow = (row: OrderRow): Order => ({
 });
 
 /** The order as the create endpoints answer it. */
-const fromCreated = (created: any, method: MethodId): Order => ({
+const fromCreated = (created: any, method: MethodId, recipient?: Recipient): Order => ({
   id: created.orderId,
+  recipient,
   reference: created.paymentReference,
   productName: created.productName,
   amountMnt: Number(created.amountMnt),
@@ -131,10 +149,19 @@ class Checkout {
 
   session = $state<'unknown' | 'out' | 'in'>('unknown');
   username = $state('');
-  /** Ordering by username only: Roblox signs in nobody under 13. */
-  guest = $state<{ displayName?: string; avatar?: string | null } | null>(null);
-  /** The name they typed, kept for their next order. */
+  /** Ordering by username only: Roblox signs in nobody under 13. The name they
+      typed is kept for their next order. */
   guestName = $state('');
+  /** The account that name belongs to, and how it can be delivered to. */
+  guestCheck = $state<{ user: Recipient; vip: GuestVip; robux: number; amountMnt: number } | null>(null);
+  /** Said above it when what they had agreed to is not so any more. */
+  guestNote = $state('');
+  /** Goes up whenever the name or amount changes, so late answers are dropped. */
+  private guestTurn = 0;
+  /** Every order placed by username from this browser. */
+  guestOrders = $state<Order[]>([]);
+  /** This unpaid order was to be automatic, and no longer certainly can be. */
+  guestHold = $state<GuestVip | null>(null);
   userId = $state('');
   universeId = $state('');
   gateway = $state(false);
@@ -324,16 +351,24 @@ class Checkout {
       this.phone = data.phoneLinked ? 'linked' : 'missing';
       // Asked now, not once an amount is picked: it is usually answered by then.
       this.checkAccess();
-      this.resumeOrder(data.gamePasses);
+      const returned = takeCheckout();
+      const resumed = this.resumeOrder(data.gamePasses, returned);
+      if (data.guest) {
+        const rows = await this.loadGuestOrders();
+        if (!resumed) this.resumeOrder(rows.filter((row) => String(row.id) === returned), returned);
+      }
     } catch (e) {
-      if ((e as Error & { data?: { guest?: boolean } }).data?.guest) await this.restoreGuest();
+      if ((e as Error & { data?: { guest?: boolean } }).data?.guest) {
+        const rows = await this.loadGuestOrders(), returned = takeCheckout();
+        // They came for the list, unless they are just back from paying.
+        this.resumeOrder(location.hash === '#my-orders' ? rows.filter((row) => String(row.id) === returned) : rows, returned);
+      }
       this.session = 'out';
     }
   }
 
   /** Back to the order they went off to pay, or else to one still open. */
-  private resumeOrder(rows: OrderRow[] = []) {
-    const returned = takeCheckout();
+  private resumeOrder(rows: OrderRow[] = [], returned: string | null) {
     const open = rows.find(row => String(row.id) === returned) ||
       rows.filter(row => isOpen(row.status)).sort((a,b) => b.id - a.id)[0];
     if (!open) return false;
@@ -342,27 +377,32 @@ class Checkout {
     return true;
   }
 
-  /** The order this browser placed with only a username, if it has one. */
-  private async restoreGuest() {
+  async loadGuestOrders(): Promise<OrderRow[]> {
     try {
-      const data = await request('/guest/orders');
-      this.beGuest(data.user);
-      if (!this.resumeOrder(data.gamePasses)) this.endGuest();
+      const rows: OrderRow[] = (await request('/guest/orders')).gamePasses;
+      this.listGuestOrders(rows);
+      return rows;
     } catch {
-      this.endGuest();
+      return [];
     }
   }
 
-  private beGuest(user: { id: string; username: string; displayName?: string; avatar?: string | null }) {
-    this.guest = { displayName: user.displayName, avatar: user.avatar };
-    this.guestName = this.username = user.username;
-    this.userId = String(user.id);
+  private listGuestOrders(rows: OrderRow[]) {
+    this.guestOrders = rows.filter((row) => row.status !== 'cancelled').map(fromRow);
   }
 
-  private endGuest() {
-    if (!this.guest) return;
-    this.guest = null;
-    this.username = this.userId = '';
+  openGuestOrder(order: Order) {
+    if (this.paymentOpening || this.leaving || this.preparing) return;
+    this.startOver();
+    this.showOrder(order);
+    this.refreshOrder();
+  }
+
+  /** Another name or amount: whatever was found out before is not about it. */
+  forgetGuestCheck() {
+    this.guestTurn += 1;
+    this.guestCheck = null;
+    this.guestNote = '';
   }
 
   // ------------------------------------------------------------------
@@ -372,6 +412,7 @@ class Checkout {
   changeShop(shop: 'fruit' | 'robux') {
     if (this.order || this.paymentOpening) return;
     this.shop = shop;
+    this.forgetGuestCheck();
     this.methodPinned = false;
     this.method = null;
     this.joinPrompt = null;
@@ -387,6 +428,7 @@ class Checkout {
   enterAmount(text:string) {
     if (this.order || this.paymentOpening) return;
     this.amount = text;
+    this.forgetGuestCheck();
     if (this.selected) this.syncMethod();
   }
 
@@ -612,9 +654,12 @@ class Checkout {
   // Pay and track
   // ------------------------------------------------------------------
 
-  async review(method: MethodId, robux: number, amountMnt: number, productName?:string, informed = false) {
-    return confirmTopup({ username: this.username, method, robux, amountMnt, productName, informed, guest: this.guest,
-      firstTopup: this.vip ? !this.vip.hasPurchase : undefined,
+  /** `placed`: the order exists, so its recipient is settled. */
+  private async review(order: Pick<Order, 'method' | 'robux' | 'amountMnt' | 'productName' | 'recipient'>, placed = false, informed = false) {
+    const { method, robux, amountMnt, productName, recipient } = order;
+    return confirmTopup({ username: recipient?.username || this.username, method, robux, amountMnt, productName, informed,
+      guest: recipient ? { displayName: recipient.displayName, avatar: recipient.avatar, fixed: placed } : null,
+      firstTopup: !recipient && this.vip ? !this.vip.hasPurchase : undefined,
       switchAccount: () => this.switchAccount() });
   }
 
@@ -680,7 +725,7 @@ class Checkout {
     if (method === 'gamepass' && !await this.passReady(pkg)) return;
     const robux = fruit ? 0 : pkg.robuxAmount + this.bonusFor(pkg);
     const price = this.priceFor(pkg);
-    if (!await this.review(method, robux, price, fruit?.title, adminSetup)) return;
+    if (!await this.review({ method, robux, amountMnt: price, productName: fruit?.title }, false, adminSetup)) return;
     this.gamePrompt = null;
     if (fruit !== this.fruit || picked !== this.method || this.selected !== pkg || price !== this.priceFor(pkg)) return;
     this.paymentOpening = true;
@@ -700,37 +745,82 @@ class Checkout {
     } finally { this.paymentOpening = false; }
   }
 
-  /** An admin delivers to the account with this username; no sign-in. */
-  async payAsGuest(name: string) {
-    const pkg = this.selected, fruit = this.fruit;
-    if (!pkg || this.session !== 'out' || this.order || this.paymentOpening || this.preparing) return;
-    const method: MethodId = fruit ? 'fruit' : 'manual';
-    this.preparing = true;
+  /**
+   * Whose name this is and, for Robux, whether it can be delivered to by
+   * itself. If so the review opens; if not, BuyGate shows what they can do.
+   */
+  async findGuest(name: string) {
+    const fruit = this.fruit;
+    if (!this.selected || this.session !== 'out' || this.order || this.paymentOpening) return;
+    this.forgetGuestCheck();
+    const turn = this.guestTurn, price = this.priceFor(this.selected);
+    const { user } = await request('/guest/recipient', jsonBody('POST', { username: name }), 'Аккаунтыг шалгаж чадсангүй. Дахин оролдоно уу.');
+    if (turn !== this.guestTurn) return;
+    this.guestName = user.username;
+    if (fruit) await this.orderForGuest(user, 'fruit', 0, price);
+    else await this.checkGuest(user);
+  }
+
+  /** Asks again; the button beside "could not be checked". */
+  async recheckGuest() {
+    if (this.guestCheck) await this.checkGuest(this.guestCheck.user);
+  }
+
+  private async checkGuest(user: Recipient, note = '') {
+    const pkg = this.selected, turn = ++this.guestTurn;
+    if (!pkg) return;
+    const found = await request('/guest/vip', jsonBody('POST', { recipientId: user.id, robuxAmount: pkg.robuxAmount }),
+      'Аккаунтыг шалгаж чадсангүй. Дахин оролдоно уу.');
+    if (turn !== this.guestTurn) return;
+    this.guestCheck = { user, vip: found.vip, robux: Number(found.robux), amountMnt: Number(found.amountMnt) };
+    this.guestNote = note;
+    if (found.vip.status === 'ready' && !note) await this.buyForGuest('group');
+  }
+
+  /** On to the review for the account and price that were just checked. */
+  async buyForGuest(method: 'group' | 'manual') {
+    const check = this.guestCheck;
+    if (check) await this.orderForGuest(check.user, method, check.robux, check.amountMnt);
+  }
+
+  private async orderForGuest(user: Recipient, method: 'group' | 'manual' | 'fruit', robux: number, amountMnt: number) {
+    const pkg = this.selected, fruit = this.fruit, turn = this.guestTurn;
+    if (!pkg || this.order || this.paymentOpening) return;
+    if (!await this.review({ recipient: user, method, robux, amountMnt, productName: fruit?.title })) return;
+    if (turn !== this.guestTurn || this.order) return;
+    this.paymentOpening = true;
     try {
-      const { user } = await request('/guest/recipient', jsonBody('POST', { username: name }), 'Аккаунтыг шалгаж чадсангүй. Дахин оролдоно уу.');
-      const robux = fruit ? 0 : pkg.robuxAmount + this.bonusFor(pkg);
-      const price = this.priceFor(pkg);
-      if (fruit !== this.fruit || this.selected !== pkg) return;
-      this.beGuest(user);
-      if (!await this.review(method, robux, price, fruit?.title)) return;
-      if (fruit !== this.fruit || this.selected !== pkg || price !== this.priceFor(pkg)) return;
-      this.paymentOpening = true;
       const created = await request('/guest/orders', jsonBody('POST', {
-        ...(fruit ? { fruitId: fruit.id } : { robuxAmount: pkg.robuxAmount }), recipientId: this.userId
+        recipientId: user.id, ...(fruit ? { fruitId: fruit.id } : { robuxAmount: pkg.robuxAmount, method, robux, amountMnt })
       }), 'Захиалга үүсгэж чадсангүй.');
-      this.showOrder(fromCreated(created, method));
+      this.showOrder(fromCreated(created, method, user));
+      this.loadGuestOrders();
       const actual = this.order as Order | null;
       // An order they had not finished comes back as it was: let them look first.
-      if (!actual || actual.method !== method || actual.productName !== fruit?.title || actual.amountMnt !== price || actual.robux !== robux) return;
+      if (!actual || actual.method !== method || actual.productName !== fruit?.title || actual.amountMnt !== amountMnt || actual.robux !== robux) return;
       this.reviewedOrder = actual.id;
       await this.openPayment();
     } catch (e) {
-      if ((e as Error & { data?: { reason?: string } }).data?.reason === 'guest_order_open') await this.restoreGuest();
-      throw e;
-    } finally {
-      this.preparing = this.paymentOpening = false;
-      if (!this.order) this.endGuest();
-    }
+      const { message, data } = e as Error & { data?: { reason?: string; vip?: GuestVip } };
+      if (data?.reason === 'guest_vip_changed' && data.vip && this.guestCheck) {
+        this.guestCheck.vip = data.vip;
+        this.guestNote = message;
+      } else if (data?.reason === 'price_changed') await this.checkGuest(user, message);
+      else throw e;
+    } finally { this.paymentOpening = false; }
+  }
+
+  /** Their choice, on an unpaid order whose automatic delivery fell through. */
+  async handToOperator() {
+    const order = this.order;
+    if (!order?.recipient || !this.guestHold || this.paymentOpening) return;
+    if (!await this.review({ ...order, recipient: { ...order.recipient }, method: 'manual' }, true)) return;
+    if (this.order?.id !== order.id) return;
+    await request(`/guest/orders/${order.id}/operator`, jsonBody('POST', { confirmed: true }));
+    this.order = { ...order, method: 'manual' };
+    this.guestHold = null;
+    this.reviewedOrder = order.id;
+    await this.openPayment();
   }
 
   async openPayment() {
@@ -738,17 +828,21 @@ class Checkout {
     if (!current || !['awaiting_payment','payment_rejected'].includes(current.status)) return;
     this.orderError = '';
     if (this.reviewedOrder !== current.id) {
-      if (!await this.review(current.method, current.robux, current.amountMnt, current.productName)) return;
+      if (!await this.review(current, true)) return;
       if (this.order?.id !== current.id || this.order.status !== current.status) return;
       this.reviewedOrder = current.id;
     }
     this.leaving = true;
     let data;
     try {
-      data = await request(`/orders/${current.id}/checkout`, jsonBody('POST', { recipientId: this.userId, confirmed: true }), 'Төлбөрийн хуудас нээж чадсангүй.');
+      data = await request(`/orders/${current.id}/checkout`, jsonBody('POST', { recipientId: current.recipient?.id ?? this.userId, confirmed: true }), 'Төлбөрийн хуудас нээж чадсангүй.');
     } catch (e) {
       this.leaving = false;
-      const body = (e as Error & { data?: { reason?: string; groupUrl?: string } }).data;
+      const body = (e as Error & { data?: { reason?: string; groupUrl?: string; vip?: GuestVip } }).data;
+      if (body?.reason === 'guest_vip_changed' && body.vip) {
+        this.guestHold = body.vip;
+        return;
+      }
       if (body?.reason === 'group_join_required') {
         this.joinPrompt = {
           groupUrl: body.groupUrl || null,
@@ -764,6 +858,7 @@ class Checkout {
     }
     this.reviewedOrder = null;
     this.joinPrompt = null;
+    this.guestHold = null;
     const link = String(data.followUpLink || '');
     if (!/^https:\/\//i.test(link)) {
       this.leaving = false;
@@ -779,7 +874,8 @@ class Checkout {
   showOrder(order: Order) {
     this.notice = '';
     this.order = order;
-    this.justCompleted = false;
+    this.guestHold = null;
+    this.justCompleted = this.confirmingPayment = false;
     this.quickPolls = QUICK_CHECKS;
     this.poll();
   }
@@ -812,15 +908,16 @@ class Checkout {
     if (!order || this.checkingOrder) return;
     this.checkingOrder = true;
     try {
-      const data = await request(this.guest ? '/guest/orders' : '/profile');
+      const data = await request(order.recipient ? '/guest/orders' : '/profile');
       const row = (data.gamePasses || []).find((item: OrderRow) => item.id === order.id);
-      if (String(data.user.id) !== this.userId || !row) {
+      if (order.recipient) this.listGuestOrders(data.gamePasses);
+      if ((!order.recipient && String(data.user.id) !== this.userId) || !row) {
         this.statusError = 'Аккаунт өөрчлөгдсөн байж магадгүй. Хуудсаа шинэчилнэ үү.';
         this.reviewedOrder = null;
         return;
       }
       if (this.order?.id === order.id && this.order.status === order.status) {
-        this.order = fromRow(row);
+        this.order = { ...fromRow(row), recipient: order.recipient };
         this.statusError = '';
         if (row.status !== order.status) {
           this.orderError = '';
@@ -858,8 +955,11 @@ class Checkout {
     if (this.pollTimer) clearTimeout(this.pollTimer);
     this.closeJoinPrompt();
     this.groupError = '';
+    // The one being left stays in the list, as it is now.
+    if (this.order?.recipient) this.loadGuestOrders();
     this.order = null;
-    this.endGuest();
+    this.guestHold = null;
+    this.forgetGuestCheck();
     this.amount = '';
     this.fruitId = '';
     this.method = null;

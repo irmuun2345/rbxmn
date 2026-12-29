@@ -31,6 +31,27 @@ const STATUS_VIEW = {
 const AWAITING_REVIEW = ['payment_submitted', 'under_review'];
 const READY_TO_DELIVER = 'fulfillment_pending';
 
+// Why a paid automatic order has not gone out (game_passes.delivery_hold, set by
+// src/services/group-delivery.js), and what the admin can make of it.
+const HOLD_TEXT = {
+  awaiting_join: 'Хүлээн авагч группт байхгүй байна.',
+  membership_too_new: 'Группт нэгдээд хугацаа нь болоогүй байна.',
+  payout_restricted: 'Roblox энэ аккаунтад группээс Robux өгөхийг зөвшөөрөхгүй байна.',
+  payout_unconfirmed: 'Roblox зөвшөөрлийг баталгаажуулсангүй. Систем дахин шалгаж байна.',
+  group_not_configured: 'Групп эсвэл bot тохируулаагүй байна.'
+};
+const holdText = (code) => HOLD_TEXT[code] || `Илгээхээс өмнө алдаа гарлаа (${code}). Robux хөдлөөгүй.`;
+
+// The badge of an automatic order: moving by itself, stopped, or unknown.
+function automaticView(order) {
+  if (order.status === READY_TO_DELIVER) return order.delivery_hold
+    ? { label: 'Админы үйлдэл хэрэгтэй', badge: 'badge-danger' }
+    : { label: 'Автомат хүргэлт хүлээгдэж буй', badge: 'badge-active' };
+  return order.status === 'fulfillment_processing' && order.fulfillment_error
+    ? { label: 'Үр дүнг шалгах шаардлагатай', badge: 'badge-danger' }
+    : statusView(order.status);
+}
+
 // Counted for the stat strip at the top of the page.
 const IN_DELIVERY = ['payment_approved', 'fulfillment_pending', 'fulfillment_processing'];
 
@@ -38,16 +59,22 @@ const IN_DELIVERY = ['payment_approved', 'fulfillment_pending', 'fulfillment_pro
 // nine statuses: "is this waiting on me, on Roblox, or on nobody" is the
 // question being asked, and five chips answer it where nine would just be the
 // status column again.
+//
+// Nobody has paid for these, so there is nothing to do about them: they are
+// kept off every list but their own, where a buyer's code can still be found.
+const NOT_PAID = ['requested', 'awaiting_payment', 'cancelled'];
+const isPaid = (order) => !NOT_PAID.includes(order.status);
+
 const QUEUE_FILTERS = [
   { id: 'all', label: 'Бүгд', statuses: null },
   { id: 'readyFruit', label: 'Жимс хүргэх' },
   { id: 'fruit', label: 'Blox Fruits' },
   { id: 'review', label: 'Шалгах', statuses: AWAITING_REVIEW },
-  { id: 'unpaid', label: 'Төлөөгүй', statuses: ['awaiting_payment'] },
-  { id: 'delivery', label: 'Хүргэлт', statuses: IN_DELIVERY },
+    { id: 'delivery', label: 'Хүргэлт', statuses: IN_DELIVERY },
   { id: 'refund', label: 'Буцаалт', statuses: ['refund_requested', 'refund_processing', 'refunded'] },
   { id: 'done', label: 'Дууссан', statuses: ['completed'] },
-  { id: 'problem', label: 'Асуудалтай', statuses: ['payment_rejected', 'failed'] }
+  { id: 'problem', label: 'Асуудалтай', statuses: ['payment_rejected', 'failed'] },
+  { id: 'unpaid', label: 'Төлөөгүй', statuses: NOT_PAID }
 ];
 
 // Every order the last fetch returned. The chips and the search box work over
@@ -73,6 +100,7 @@ function matchesSearch(order, term) {
 }
 
 function matchesFilter(order, id) {
+  if (id !== 'unpaid' && !isPaid(order)) return false;
   if (id === 'readyFruit') return order.delivery_method === 'fruit' && order.status === READY_TO_DELIVER;
   if (id === 'fruit') return order.delivery_method === 'fruit';
   const filter = QUEUE_FILTERS.find((entry) => entry.id === id);
@@ -121,7 +149,9 @@ function actionCell(order, view) {
       robux_send: 'Илгээсэн'
     }[order.delivery_method] || 'Roblox-оос шалгах';
     const manual = ['manual', 'robux_send', 'fruit'].includes(order.delivery_method) ? ' data-manual="1"' : '';
-    return `<button class="btn btn-sm" type="button" data-purchased="${Number(order.id)}"${manual}>${label}</button>${accountIssue}`;
+    const takeOver = order.delivery_method === 'group' && order.delivery_hold
+      ? `<button class="btn btn-sm btn-ghost" type="button" data-take-over="${Number(order.id)}">Гараар хүргэх</button>` : '';
+    return `<button class="btn btn-sm" type="button" data-purchased="${Number(order.id)}"${manual}>${label}</button>${takeOver}${accountIssue}`;
   }
   return `<span class="badge ${view.badge}">${escapeHtml(view.label)}</span>`;
 }
@@ -169,11 +199,12 @@ function renderOrders(orders) {
   renderStrip();
   renderChips();
 
-  $('orders-summary').textContent = queue.length
-    ? `${orders.length} / ${queue.length} захиалга`
-    : '';
+  const paid = queue.filter(isPaid).length;
+  $('orders-summary').textContent = activeFilter === 'unpaid'
+    ? `Төлөөгүй ${orders.length} захиалга`
+    : paid ? `${orders.length} / ${paid} захиалга` : '';
 
-  if (!queue.length) {
+  if (!paid && activeFilter === 'all') {
     $('orders-list').innerHTML = '<tr><td class="empty-cell" colspan="6">Одоогоор захиалга алга.</td></tr>';
     return;
   }
@@ -190,12 +221,12 @@ function renderOrders(orders) {
     const isGroup = order.delivery_method === 'group';
     const isManual = order.delivery_method === 'manual';
     const isRobuxSend = order.delivery_method === 'robux_send';
-    const view = statusView(order.status);
+    const view = isGroup ? automaticView(order) : statusView(order.status);
     // Robux Send is sent by hand from the bot for now, so the admin needs the
     // exact amount and who to send it to on the row itself.
     const fruit = order.delivery_method === 'fruit';
     const methodNote = fruit ? 'Blox Fruits' : isGroup
-      ? 'Группээр'
+      ? 'Группээр · Автомат'
       : isManual
         ? (order.guest ? 'Админ цэнэглэнэ' : 'Админ тохируулна')
         : isRobuxSend
@@ -203,7 +234,11 @@ function renderOrders(orders) {
           : `Pass: ${formatNumber(order.listed_price)} Robux`;
     const deliveryCell = fruit ? 'Facebook · Оператор' : order.status.startsWith('refund') ? refundInfo(order)
       : isGroup
-      ? 'Групп'
+      ? order.status === READY_TO_DELIVER && order.delivery_hold
+        ? `Зогссон<small class="reject-reason">${escapeHtml(holdText(order.delivery_hold))}</small>`
+        : order.status === 'fulfillment_processing' && order.fulfillment_error
+          ? 'Тодорхойгүй<small class="reject-reason">Дахин бүү илгээ. «Гацсан захиалга» хэсгээс шийднэ үү.</small>'
+          : 'Групп'
       : isManual
         ? 'Facebook · Админ'
         : isRobuxSend
@@ -343,6 +378,22 @@ export function initOrders() {
       } catch {
         showResult($('orders-result'), 'Дугаарыг гараар хуулна уу. ' + ref.dataset.copyRef, true);
       }
+      return;
+    }
+    const takeOver = event.target.closest('[data-take-over]');
+    if (takeOver) {
+      const target = queue.find((o) => Number(o.id) === Number(takeOver.dataset.takeOver));
+      if (!await confirmDialog('Гараар хүргэх үү?',
+        `@${target?.username} · ${target?.payment_reference} · Автомат хүргэлт бүрмөсөн зогсоно. Robux-ыг та өөрөө хүргээд «Хүргэсэн» дарна.`,
+        { confirmLabel: 'Гараар хүргэх' })) return;
+      takeOver.disabled = true;
+      try {
+        const data = await request(`/admin/orders/${Number(takeOver.dataset.takeOver)}/take-over`, jsonBody('POST', { confirmed: true }));
+        showResult($('orders-result'), data.message);
+      } catch (error) {
+        showResult($('orders-result'), error.message, true);
+      }
+      await loadOrders();
       return;
     }
     const refund = event.target.closest('[data-refund]');
