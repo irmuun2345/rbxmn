@@ -96,6 +96,7 @@ function matchesSearch(order, term) {
   return String(order.username || '').toLowerCase().includes(lower)
     || (order.delivery_method === 'fruit' && String(order.name).toLowerCase().includes(lower))
     || String(order.payment_reference || '').toLowerCase().includes(lower)
+    || (/^\d{4,8}$/.test(term) && String(order.phone_number || '').includes(term))
     || String(order.roblox_id) === term;
 }
 
@@ -249,6 +250,7 @@ function renderOrders(orders) {
         <td data-label="Хэрэглэгч">
           <strong>${escapeHtml(order.username)}</strong>
           <small>Roblox ID ${order.roblox_id ? escapeHtml(String(order.roblox_id)) : '—'}</small>
+          ${order.phone_number ? `<small>Утас <a href="tel:${escapeHtml(order.phone_number)}">${escapeHtml(order.phone_number)}</a></small>` : ''}
           ${order.guest ? `<small>Нэвтрээгүй, нэрээр захиалсан · <a href="https://www.roblox.com/users/${Number(order.roblox_id)}/profile" target="_blank" rel="noopener noreferrer">Профайл</a></small>` : ''}
           <small>${escapeHtml(formatStoredDateTime(order.created_at))}</small>
         </td>

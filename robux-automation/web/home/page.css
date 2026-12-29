@@ -294,6 +294,7 @@ details.lp-self{display:block}
 .lp-way .lp-way-wait { padding: 0.6rem 0.75rem; border-radius: 12px; background: var(--lp-orange-soft); color: #7a3f08; font-weight: 700; }
 
 /* The account behind a typed name, and what it can get. */
+.lp-way .lp-phone-why { margin-top: -0.3rem; font-size: 0.8rem; }
 .lp-found-live { display: grid; gap: 0.65rem; }
 .lp-found-live:empty { display: none; }
 .lp-found { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0.75rem; border: 1px solid var(--lp-line-strong); border-radius: 14px; background: #f1f5ff; }

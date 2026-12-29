@@ -16,6 +16,13 @@ async function ensurePhoneLinked(dbHelpers, userId) {
   return link;
 }
 
+/** Eight digits, however they were typed; null if it is not that. */
+function cleanPhone(value) {
+  const digits = String(value || '').replace(/\D/g, '');
+  return /^\d{8}$/.test(digits) ? digits : null;
+}
+const PHONE_MESSAGE = 'Утасны дугаараа 8 оронтой тоогоор оруулна уу.';
+
 class PhoneController {
   constructor(dbHelpers) {
     this.dbHelpers = dbHelpers;
@@ -38,9 +45,9 @@ class PhoneController {
   }
 
   async link(req, res) {
-    const phoneNumber = String(req.body.phoneNumber || '').replace(/\D/g, '');
-    if (!/^\d{8}$/.test(phoneNumber)) {
-      return res.status(400).json({ success: false, error: 'Утасны дугаараа 8 оронтой тоогоор оруулна уу.' });
+    const phoneNumber = cleanPhone(req.body.phoneNumber);
+    if (!phoneNumber) {
+      return res.status(400).json({ success: false, error: PHONE_MESSAGE });
     }
 
     try {
@@ -74,4 +81,4 @@ class PhoneController {
   }
 }
 
-module.exports = { PhoneController, ensurePhoneLinked };
+module.exports = { PhoneController, ensurePhoneLinked, cleanPhone, PHONE_MESSAGE };

@@ -134,7 +134,7 @@
 			{#if facebook}
 				<a class="lp-cta" href={facebook} target="_blank" rel="noopener noreferrer">Facebook хуудас руу очих</a>
 			{/if}
-			<p>{fruit ? `Оператор ${order.productName} жимсийг тоглоом дотор хүргэнэ.` : order.method === 'robux_send' ? 'Админ шалгаад 5–15 минутад Robux илгээнэ.' : ADMIN_REPLY + (order.recipient ? '' : ' Админ тоглоом, Game Pass-ийг тань тохируулна. ' + PENDING_WAIT)}</p>
+			<p>{fruit ? `Оператор ${order.productName} жимсийг тоглоом дотор хүргэнэ.` : order.method === 'robux_send' ? 'Админ шалгаад 5–15 минутад Robux илгээнэ.' : ADMIN_REPLY + (order.recipient ? '' : ' Админ тоглоом, Game Pass-ийг тань тохируулна. ' + PENDING_WAIT)} Facebook нээгдэхгүй бол бүртгүүлсэн утсаар тань холбогдоно.</p>
 		</div>
 	{/if}
 

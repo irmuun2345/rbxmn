@@ -14,6 +14,13 @@ module.exports = (db) => ({
     });
   },
 
+  // A guest gives a number with each order. The latest one is the one to call.
+  saveGuestPhone: (phoneNumber, userId, callback) => {
+    db.run(`INSERT INTO phone_links (phone_number, user_id) VALUES (?, ?)
+      ON CONFLICT (user_id) DO UPDATE SET phone_number = EXCLUDED.phone_number`,
+      [phoneNumber, userId], (err) => callback(err));
+  },
+
   // The phone link for a specific user, if any — used to gate order/gift
   // card actions on "has this account linked a phone yet?".
   getPhoneLinkByUserId: (userId, callback) => {
@@ -24,7 +31,8 @@ module.exports = (db) => ({
 
   // Admin-only: every phone/Roblox-account pairing, for the support view.
   getAllPhoneLinks: (callback) => {
-    const sql = `SELECT p.*, u.username, u.roblox_id FROM phone_links p JOIN users u ON u.id = p.user_id ORDER BY p.created_at DESC`;
+    const sql = `SELECT p.*, COALESCE(u.guest_username, u.username) AS username,
+        COALESCE(u.roblox_id, u.guest_roblox_id) AS roblox_id FROM phone_links p JOIN users u ON u.id = p.user_id ORDER BY p.created_at DESC`;
     db.all(sql, [], callback);
   },
 
