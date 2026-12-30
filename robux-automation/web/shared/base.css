@@ -151,6 +151,9 @@ body.lp .mm-avatar {
 
 .lp-footer p { margin: 0; }
 
+/* Who runs the shop, and that it is not Roblox. */
+.lp-footer .lp-footer-note { margin-top: 0.35rem; font-weight: 500; }
+
 /* Products, delivery and refund terms: the links a payment provider asks for. */
 .lp-footer-policy a { color: var(--lp-blue-deep); font-weight: 800; }
 
