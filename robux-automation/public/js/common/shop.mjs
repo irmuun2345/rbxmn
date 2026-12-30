@@ -38,7 +38,7 @@ export const fruits = [
 ].map(([name,amount], index) => ({
   id:name.toLowerCase(), name, amount, index, title:'Permanent ' + name
 }));
-export const fruitContact = 'https://www.facebook.com/RobloxMongoliaDevelopment';
+export const fruitContact = 'https://www.facebook.com/rbx.mn.shop';
 export const fruitById = id => fruits.find(item => item.id === id);
 
 // The gold frames in the two 1024 × 1536 posters have different row pitches.

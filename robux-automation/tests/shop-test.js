@@ -17,7 +17,7 @@ function response() {
 
 async function run() {
   const {quoteRobux,parseAmount,fruits,fruitContact,maxRobux} = await import('../public/js/common/shop.mjs');
-  assert.equal(fruitContact,'https://www.facebook.com/RobloxMongoliaDevelopment');
+  assert.equal(fruitContact,'https://www.facebook.com/rbx.mn.shop');
   assert.equal(fruits.length,36);
   assert.equal(new Set(fruits.map(f=>f.id)).size,36);
   assert.deepEqual(fruits.map(f=>quoteRobux(f.amount).total),[
