@@ -28,9 +28,9 @@ async function run() {
   ).catch(() => {});
 
   // Untouched switches keep today's behaviour.
-  assert.deepEqual(await getMethodSwitches(dbHelpers), { gamepass: false, robuxSend: true });
+  assert.deepEqual(await getMethodSwitches(dbHelpers), { gamepass: false, robuxSend: true, guestManual: true });
   process.env.GAMEPASS_ROUTE_ENABLED = '1';
-  assert.deepEqual(await getMethodSwitches(dbHelpers), { gamepass: true, robuxSend: true });
+  assert.deepEqual(await getMethodSwitches(dbHelpers), { gamepass: true, robuxSend: true, guestManual: true });
 
   const app = express();
   app.use(express.json(), (req, res, next) => {
@@ -56,14 +56,14 @@ async function run() {
     assert.equal(await put('group', false), 404);
     assert.equal(await put('constructor', false), 404);
     assert.equal(await put('robuxSend', 'false'), 400, 'a string is not a switch position');
-    assert.deepEqual(await getMethodSwitches(dbHelpers), { gamepass: true, robuxSend: true });
+    assert.deepEqual(await getMethodSwitches(dbHelpers), { gamepass: true, robuxSend: true, guestManual: true });
 
     // The dashboard wins over the environment, in both directions.
     assert.equal(await put('gamepass', false), 200);
     assert.equal(await put('robuxSend', false), 200);
-    assert.deepEqual(await getMethodSwitches(dbHelpers), { gamepass: false, robuxSend: false });
+    assert.deepEqual(await getMethodSwitches(dbHelpers), { gamepass: false, robuxSend: false, guestManual: true });
     const listed = await (await fetch(base, { headers: { operator: '7' } })).json();
-    assert.deepEqual(listed.methods, { gamepass: false, robuxSend: false });
+    assert.deepEqual(listed.methods, { gamepass: false, robuxSend: false, guestManual: true });
     assert.equal(listed.botReady, false);
 
     // Hidden from the picker, and refused if asked for directly.
@@ -81,7 +81,8 @@ async function run() {
 
     const body = { robuxAmount: 100, universeId: '1' };
     for (const [create, reason] of [
-      ['createRobuxSendOrder', 'robux_send_disabled'], ['createGamePass', 'gamepass_route_disabled']
+      ['createRobuxSendOrder', 'robux_send_disabled'], ['createGamePass', 'gamepass_route_disabled'],
+      ['createManualOrder', 'manual_disabled']
     ]) {
       const res = capture();
       await orders[create]({ body, session }, res);
@@ -104,7 +105,7 @@ async function run() {
 
     // A switch that cannot be read counts as off.
     const broken = { getSetting: (key, callback) => callback(new Error('down')) };
-    assert.deepEqual(await getMethodSwitches(broken), { gamepass: false, robuxSend: false });
+    assert.deepEqual(await getMethodSwitches(broken), { gamepass: false, robuxSend: false, guestManual: false });
   } finally {
     server.close();
   }

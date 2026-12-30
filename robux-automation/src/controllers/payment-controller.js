@@ -9,6 +9,7 @@ const { loadBuyerContext } = require('../services/buyer-context');
 const { VIP_INELIGIBLE_MESSAGE } = require('../services/group-vip');
 const { vipCapacity, overCapacityMessage } = require('../services/group-balance');
 const { contactUrl } = require('../services/manual-route');
+const { isMethodEnabled } = require('../services/delivery-methods');
 const { describeDeliveryFailure } = require('../services/delivery-errors');
 const { ORDER_STATUS } = require('../services/order-status');
 const { buyerOf } = require('../services/guest-buyer');
@@ -121,14 +122,16 @@ class PaymentController {
   }
 
   // Provider availability and support contact for operator delivery.
-  getPaymentMethods(req, res) {
+  async getPaymentMethods(req, res) {
     res.json({
       success: true,
       provider: provider() === 'wire' ? 'wire' : 'bonum',
       available: checkoutReady(),
       wire: provider() === 'wire' && wire.isConfigured(),
       bonum: provider() === 'bonum' && bonum.isConfigured(),
-      contactUrl: contactUrl()
+      contactUrl: contactUrl(),
+      // Whether an admin may be offered to someone ordering by username.
+      guestManual: await isMethodEnabled(this.dbHelpers, 'guestManual')
     });
   }
 

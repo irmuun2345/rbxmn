@@ -152,9 +152,9 @@
 	{#if checkout.guestHold && order.status === 'awaiting_payment'}
 		<div class="lp-status lp-contact" role="alert">
 			<strong>Төлбөр аваагүй байна</strong>
-			<p>Шууд цэнэглэх боломжтой эсэхийг одоогоор баталгаажуулж чадсангүй. Дахин шалгах эсвэл админаар цэнэглүүлэх боломжтой. {ADMIN_REPLY}</p>
+			<p>Шууд цэнэглэх боломжтой эсэхийг одоогоор баталгаажуулж чадсангүй. {#if checkout.guestManual}Дахин шалгах эсвэл админаар цэнэглүүлэх боломжтой. {ADMIN_REPLY}{:else}Түр хүлээгээд дахин шалгана уу.{/if}</p>
 			<button type="button" class="lp-ghost lp-wide" disabled={busy} onclick={pay}>{busy ? 'Шалгаж байна…' : 'Дахин шалгах'}</button>
-			<button type="button" class="lp-cta" disabled={busy} onclick={handOver}>Админаар цэнэглүүлэх</button>
+			{#if checkout.guestManual}<button type="button" class="lp-cta" disabled={busy} onclick={handOver}>Админаар цэнэглүүлэх</button>{/if}
 		</div>
 	{:else if !contactAdmin}
 	<div class="lp-status" class:is-ok={done || pendingWait} class:is-bad={failed} role="status" aria-live="polite">

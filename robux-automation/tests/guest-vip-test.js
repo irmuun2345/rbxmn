@@ -184,6 +184,33 @@ async function run() {
     await wirePaid();
     assert.deepEqual([(await row(held.orderId)).status, sent.length], ['fulfillment_pending', 1], 'an admin delivers it');
 
+    // --- admin orders by username switched off: VIP, fruit and open orders go on ---
+    const { setMethodEnabled } = require('../src/services/delivery-methods');
+    roblox = { ...eligible };
+    const shut = browser();
+    const vipKid = await meet(shut);
+    const vipOrder = await shut('/guest/orders', order(vipKid));
+    const early = browser();
+    const earlyKid = await meet(early);
+    const earlyOrder = await early('/guest/orders', order(earlyKid, { method: 'manual' }));
+    assert.equal((await shut('/payments/methods')).guestManual, true);
+    await setMethodEnabled(dbHelpers, 'guestManual', false);
+    assert.equal((await shut('/payments/methods')).guestManual, false);
+    roblox = { ...eligible, payout: 'PayoutRestricted', joined: ago(200) };
+    assert.equal((await shut('/guest/vip', { recipientId: vipKid, robuxAmount: 300 })).guestManual, false);
+    const closed = browser();
+    const closedKid = await meet(closed);
+    const turnedAway = await closed('/guest/orders', order(closedKid, { method: 'manual' }));
+    assert.deepEqual([turnedAway.status, turnedAway.reason], [403, 'manual_disabled']);
+    assert.deepEqual((await closed('/guest/orders')).gamePasses, []);
+    const noWayRound = await shut(`/guest/orders/${vipOrder.orderId}/operator`, { confirmed: true });
+    assert.deepEqual([noWayRound.status, noWayRound.reason, (await row(vipOrder.orderId)).delivery_method], [403, 'manual_disabled', 'group']);
+    assert.equal((await closed('/guest/orders', { recipientId: closedKid, fruitId: (await import('../public/js/common/shop.mjs')).fruits[0].id })).deliveryMethod, 'fruit');
+    assert.match((await early(`/orders/${earlyOrder.orderId}/checkout`, pay(earlyKid))).followUpLink || '', /^https/, 'an order they already have can be paid');
+    roblox = { ...eligible };
+    assert.match((await shut(`/orders/${vipOrder.orderId}/checkout`, pay(vipKid))).followUpLink || '', /^https/, 'VIP is not affected');
+    await setMethodEnabled(dbHelpers, 'guestManual', true);
+
     // --- changed after the payment: kept, explained, and sent when it can be ---
     roblox = { ...eligible };
     const late = browser();

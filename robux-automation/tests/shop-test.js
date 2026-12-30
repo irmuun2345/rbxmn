@@ -1,6 +1,6 @@
 // No external calls. Exercise real catalog prices, order persistence,
 // payment application and the operator handoff against a fresh ledger.
-Object.assign(process.env,{NODE_ENV:'test',DATABASE_URL:'',PGLITE_PATH:'',MESSENGER_URL:'https://m.me/test'});
+Object.assign(process.env,{NODE_ENV:'test', GAMEPASS_ROUTE_ENABLED:'1',DATABASE_URL:'',PGLITE_PATH:'',MESSENGER_URL:'https://m.me/test'});
 const assert = require('node:assert/strict');
 const {promisify} = require('node:util');
 const {db,dbHelpers,driver} = require('../src/models/db');

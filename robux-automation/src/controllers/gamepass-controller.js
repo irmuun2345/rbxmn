@@ -1,6 +1,6 @@
 const { ensurePhoneLinked } = require('./phone-controller');
 const { GAMEPASS_DISABLED_MESSAGE } = require('../services/gamepass-route');
-const { isMethodEnabled, ROBUX_SEND_DISABLED_MESSAGE } = require('../services/delivery-methods');
+const { isMethodEnabled, ROBUX_SEND_DISABLED_MESSAGE, MANUAL_DISABLED_MESSAGE } = require('../services/delivery-methods');
 const { buyerId, isGuest } = require('../services/guest-buyer');
 const { contactUrl, MESSENGER_NOT_CONFIGURED_MESSAGE } = require('../services/manual-route');
 const { evaluateReadiness, requiredMinimumAge, parseAgeRating } = require('../services/experience-readiness');
@@ -853,6 +853,12 @@ class GamePassController {
     const { packageId } = req.body;
     if (!await validTopup(req.body)) {
       return res.status(400).json({ success: false, error: '100-аас доошгүй бүхэл тоогоор Robux хэмжээг оруулна уу.' });
+    }
+
+    // Signed in, an admin is the help offered with a Game Pass, so it closes
+    // with that. By username it has a switch of its own.
+    if (!await isMethodEnabled(this.dbHelpers, isGuest(req) ? 'guestManual' : 'gamepass')) {
+      return res.status(403).json({ success: false, error: MANUAL_DISABLED_MESSAGE, reason: 'manual_disabled' });
     }
 
     // Refused before anything is written: a buyer with nowhere to send their

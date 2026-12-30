@@ -19,12 +19,18 @@
 	const why = $derived.by(() => {
 		const vip = check?.vip;
 		if (!vip) return '';
-		if (vip.status === 'waiting') return `VIP шууд цэнэглэлтэд ойролцоогоор ${vip.daysRemaining} хоног үлдсэн. Одоо админаар цэнэглүүлж болно.`;
-		if (vip.status === 'not_member') return `Энэ аккаунт манай Roblox группт байхгүй тул VIP шууд цэнэглэлт боломжгүй. Админаар цэнэглүүлж болно.`;
-		if (vip.status === 'restricted') return 'Roblox энэ аккаунтад группээс Robux авахыг одоогоор зөвшөөрөхгүй байна. Админаар цэнэглүүлж болно.';
-		if (vip.status === 'low_balance') return 'Энэ дүнг одоогоор шууд цэнэглэх боломжгүй байна. Дүнгээ багасгах, дараа дахин шалгах эсвэл админаар цэнэглүүлж болно.';
-		if (vip.status === 'off') return 'VIP шууд цэнэглэлт одоогоор идэвхгүй байна. Админаар цэнэглүүлж болно.';
-		return 'Шууд цэнэглэх боломжтой эсэхийг одоогоор шалгаж чадсангүй. Дахин шалгах эсвэл админаар цэнэглүүлэх боломжтой.';
+		const admin = checkout.guestManual;
+		const instead = admin ? 'Админаар цэнэглүүлж болно.' : 'Одоогоор энэ аккаунтыг цэнэглэх боломжгүй байна.';
+		if (vip.status === 'waiting') return `VIP шууд цэнэглэлтэд ойролцоогоор ${vip.daysRemaining} хоног үлдсэн. ${instead}`;
+		if (vip.status === 'not_member') return `Энэ аккаунт манай Roblox группт байхгүй тул VIP шууд цэнэглэлт боломжгүй. ${instead}`;
+		if (vip.status === 'restricted') return `Roblox энэ аккаунтад группээс Robux авахыг одоогоор зөвшөөрөхгүй байна. ${instead}`;
+		if (vip.status === 'off') return `VIP шууд цэнэглэлт одоогоор идэвхгүй байна. ${instead}`;
+		if (vip.status === 'low_balance') return admin
+			? 'Энэ дүнг одоогоор шууд цэнэглэх боломжгүй байна. Дүнгээ багасгах, дараа дахин шалгах эсвэл админаар цэнэглүүлж болно.'
+			: 'Энэ дүнг одоогоор цэнэглэх боломжгүй байна. Дүнгээ багасгах эсвэл дараа дахин шалгана уу.';
+		return admin
+			? 'Шууд цэнэглэх боломжтой эсэхийг одоогоор шалгаж чадсангүй. Дахин шалгах эсвэл админаар цэнэглүүлэх боломжтой.'
+			: 'Шууд цэнэглэх боломжтой эсэхийг одоогоор шалгаж чадсангүй. Түр хүлээгээд дахин шалгана уу.';
 	});
 
 	async function run(work: () => Promise<unknown>) {
@@ -80,6 +86,7 @@
 				{#if !check}
 					<p id="guest-note" class="lp-way-wait">
 						{#if checkout.fruit}<span aria-hidden="true">⚠️</span> Төлсний дараа кодоо Facebook хуудсанд илгээнэ. {ADMIN_REPLY}
+						{:else if !checkout.guestManual}Одоогоор зөвхөн VIP эрхтэй аккаунтыг цэнэглэж байна. Төлбөр баталгаажмагц Robux шууд орно.
 						{:else}VIP эрхтэй аккаунт бол Robux шууд орно. Бусад үед админ цэнэглэнэ. <span aria-hidden="true">⚠️</span> {ADMIN_REPLY}{/if}
 					</p>
 				{/if}
@@ -106,8 +113,10 @@
 				{:else if check.vip.status === 'ready'}
 					<button type="button" class="lp-cta" onclick={() => run(() => checkout.buyForGuest('group'))}>Шууд цэнэглүүлэх</button>
 				{:else}
-					<button type="button" class="lp-cta" onclick={() => run(() => checkout.buyForGuest('manual'))}>Админаар цэнэглүүлэх</button>
-					<small class="lp-way-after">Кодоо Facebook хуудсанд илгээнэ. {ADMIN_REPLY}</small>
+					{#if checkout.guestManual}
+						<button type="button" class="lp-cta" onclick={() => run(() => checkout.buyForGuest('manual'))}>Админаар цэнэглүүлэх</button>
+						<small class="lp-way-after">Кодоо Facebook хуудсанд илгээнэ. {ADMIN_REPLY}</small>
+					{/if}
 					{#if check.vip.status === 'not_member' && check.vip.groupUrl}
 						<!-- For next time: it does not change this order. -->
 						<div class="lp-join">

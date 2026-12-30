@@ -247,7 +247,7 @@ function initPackages() {
 // Delivery method switches
 // ---------------------------------------------------------------------------
 
-const METHOD_NAMES = { robuxSend: 'Robux Send', gamepass: 'Game Pass' };
+const METHOD_NAMES = { robuxSend: 'Robux Send', gamepass: 'Game Pass', guestManual: 'Нэрээр захиалгын админ цэнэглэлт' };
 const methodSwitches = () => document.querySelectorAll('[data-delivery-method]');
 
 // The boxes stay disabled until the real state is known, so an unticked box
