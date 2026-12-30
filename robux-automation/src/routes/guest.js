@@ -5,6 +5,7 @@ const guests = require('../services/guest-buyer');
 const { checkRecipientVip, publicVip } = require('../services/recipient-vip');
 const { contactUrl, MESSENGER_NOT_CONFIGURED_MESSAGE } = require('../services/manual-route');
 const { OPEN_FOR_BUYER } = require('../services/order-status');
+const { isMethodEnabled, MANUAL_DISABLED_MESSAGE } = require('../services/delivery-methods');
 const orders = require('../services/orders');
 const { cleanPhone, PHONE_MESSAGE } = require('../controllers/phone-controller');
 
@@ -44,9 +45,12 @@ module.exports = function registerGuestRoutes(app, { gamepassController }, { dbH
     if (!chosen) return refuse(res, 409, LOOK_AGAIN, 'account_changed');
     try {
       const quote = await gamepassController.quotePackage(null, undefined, req.body.robuxAmount);
-      const vip = await checkRecipientVip(dbHelpers, chosen.robloxId, { robux: quote.deliveredRobux });
+      const [vip, guestManual] = await Promise.all([
+        checkRecipientVip(dbHelpers, chosen.robloxId, { robux: quote.deliveredRobux }),
+        isMethodEnabled(dbHelpers, 'guestManual')
+      ]);
       if (!['ready', 'not_member'].includes(vip.status)) console.log(`Guest VIP check: ${vip.status} (${vip.reason}).`);
-      res.json({ success: true, vip: publicVip(vip), robux: quote.deliveredRobux, amountMnt: quote.amountMnt });
+      res.json({ success: true, vip: publicVip(vip), guestManual, robux: quote.deliveredRobux, amountMnt: quote.amountMnt });
     } catch (error) {
       if (error.code === 'PACKAGE_NOT_FOUND') return refuse(res, 400, '100-аас доошгүй бүхэл тоогоор Robux хэмжээг оруулна уу.');
       console.error('Quoting a guest order failed:', error.message);
@@ -85,6 +89,7 @@ module.exports = function registerGuestRoutes(app, { gamepassController }, { dbH
       const order = await orders.getOrder(dbHelpers, id);
       if (!order || !await guests.buyerOf(dbHelpers, req, order)) return refuse(res, 404, 'Захиалга олдсонгүй.');
       if (order.delivery_method !== 'manual') {
+        if (!await isMethodEnabled(dbHelpers, 'guestManual')) return refuse(res, 403, MANUAL_DISABLED_MESSAGE, 'manual_disabled');
         const { changes } = await promisify(dbHelpers.switchGroupOrderToManual)(id, OPEN_FOR_BUYER);
         if (!changes) return refuse(res, 409, 'Захиалгын төлөв өөрчлөгдсөн байна. Төлөвөө шинэчилнэ үү.');
       }

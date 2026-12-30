@@ -2,7 +2,7 @@ const { decryptSecret } = require('./credentials');
 
 const SETTINGS = [
   'group_id', 'group_membership_days', 'level_thresholds',
-  'method_gamepass_enabled', 'method_robux_send_enabled',
+  'method_gamepass_enabled', 'method_robux_send_enabled', 'method_guest_manual_enabled',
   'robux_send_max_per_order', 'robux_send_buyer_monthly_cap',
   'robux_send_bot_daily_cap', 'robux_send_bot_monthly_cap'
 ];

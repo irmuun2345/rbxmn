@@ -220,6 +220,8 @@ class Checkout {
   gamePrompt = $state<{ kind: 'select' } | { kind: 'setup'; problems: Problem[] } | { kind: 'admin'; reason: string | null } | null>(null);
   /** Our Facebook page, for admin-delivered orders once paid. */
   contactUrl = $state<string | null>(null);
+  /** An admin may be offered on a username order; the dashboard's switch. */
+  guestManual = $state(true);
 
   selected = $derived(this.shop === 'fruit'
     ? (this.fruit ? quoteRobux(this.fruit.amount) : null)
@@ -340,6 +342,7 @@ class Checkout {
       this.gateway = Boolean(data.available ?? data.bonum);
       this.wire = data.provider === 'wire';
       this.contactUrl = data.contactUrl || null;
+      this.guestManual = data.guestManual !== false;
     } catch {
       this.contactUrl = null;
     }
@@ -776,6 +779,7 @@ class Checkout {
     const found = await request('/guest/vip', jsonBody('POST', { recipientId: user.id, robuxAmount: pkg.robuxAmount }),
       'Аккаунтыг шалгаж чадсангүй. Дахин оролдоно уу.');
     if (turn !== this.guestTurn) return;
+    this.guestManual = found.guestManual !== false;
     this.guestCheck = { user, vip: found.vip, robux: Number(found.robux), amountMnt: Number(found.amountMnt) };
     this.guestNote = note;
     if (found.vip.status === 'ready' && !note) await this.buyForGuest('group');
@@ -806,6 +810,7 @@ class Checkout {
       await this.openPayment();
     } catch (e) {
       const { message, data } = e as Error & { data?: { reason?: string; vip?: GuestVip } };
+      if (data?.reason === 'manual_disabled') this.guestManual = false;
       if (data?.reason === 'guest_vip_changed' && data.vip && this.guestCheck) {
         this.guestCheck.vip = data.vip;
         this.guestNote = message;
@@ -820,7 +825,12 @@ class Checkout {
     if (!order?.recipient || !this.guestHold || this.paymentOpening) return;
     if (!await this.review({ ...order, recipient: { ...order.recipient }, method: 'manual' }, true)) return;
     if (this.order?.id !== order.id) return;
-    await request(`/guest/orders/${order.id}/operator`, jsonBody('POST', { confirmed: true }));
+    try {
+      await request(`/guest/orders/${order.id}/operator`, jsonBody('POST', { confirmed: true }));
+    } catch (e) {
+      if ((e as Error & { data?: { reason?: string } }).data?.reason === 'manual_disabled') this.guestManual = false;
+      throw e;
+    }
     this.order = { ...order, method: 'manual' };
     this.guestHold = null;
     this.reviewedOrder = order.id;
