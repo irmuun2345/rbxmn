@@ -23,6 +23,11 @@ async function run() {
   for(const file of fs.readdirSync(publicDir).filter(name=>name.endsWith('.html')))
     for(const line of fs.readFileSync(publicDir+'/'+file,'utf8').split('\n').filter(text=>text.includes('href="'+fruitContact)))
       assert.ok(line.split('href="'+fruitContact).slice(1).every(rest=>rest.slice(0,160).includes('mailto:support@rbx.mn')),file+': '+line.trim());
+  // The same for plain text that tells a buyer to send their code to Facebook.
+  const root=require('path').join(__dirname,'..');
+  for(const dir of ['public','web','src']) for(const file of fs.readdirSync(root+'/'+dir,{recursive:true}).map(String))
+    if(/\.(html|m?js|ts|svelte)$/.test(file)&&!file.startsWith('dist'))
+      assert.doesNotMatch(fs.readFileSync(root+'/'+dir+'/'+file,'utf8'),/Facebook хуудсанд илгээ/,dir+'/'+file+' tells buyers only about Facebook');
   assert.equal(fruits.length,36);
   assert.equal(new Set(fruits.map(f=>f.id)).size,36);
   assert.deepEqual(fruits.map(f=>quoteRobux(f.amount).total),[

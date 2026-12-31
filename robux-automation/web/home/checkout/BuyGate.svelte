@@ -85,7 +85,7 @@
 				<p id="guest-phone-note" class="lp-phone-why">Захиалгын талаар холбогдох шаардлага гарвал хэрэглэнэ. Зөвхөн админ харна.</p>
 				{#if !check}
 					<p id="guest-note" class="lp-way-wait">
-						{#if checkout.fruit}<span aria-hidden="true">⚠️</span> Төлсний дараа кодоо Facebook хуудсанд илгээнэ. {ADMIN_REPLY}
+						{#if checkout.fruit}<span aria-hidden="true">⚠️</span> Төлсний дараа кодоо Facebook хуудсанд эсвэл support@rbx.mn хаягаар илгээнэ. {ADMIN_REPLY}
 						{:else if !checkout.guestManual}Одоогоор зөвхөн VIP эрхтэй аккаунтыг цэнэглэж байна. Төлбөр баталгаажмагц Robux шууд орно.
 						{:else}VIP эрхтэй аккаунт бол Robux шууд орно. Бусад үед админ цэнэглэнэ. <span aria-hidden="true">⚠️</span> {ADMIN_REPLY}{/if}
 					</p>
@@ -115,7 +115,7 @@
 				{:else}
 					{#if checkout.guestManual}
 						<button type="button" class="lp-cta" onclick={() => run(() => checkout.buyForGuest('manual'))}>Админаар цэнэглүүлэх</button>
-						<small class="lp-way-after">Кодоо Facebook хуудсанд илгээнэ. {ADMIN_REPLY}</small>
+						<small class="lp-way-after">Кодоо Facebook хуудсанд эсвэл support@rbx.mn хаягаар илгээнэ. {ADMIN_REPLY}</small>
 					{/if}
 					{#if ['unknown', 'low_balance'].includes(check.vip.status)}
 						<button type="button" class="lp-ghost lp-wide" onclick={() => run(() => checkout.recheckGuest())}>Дахин шалгах</button>
