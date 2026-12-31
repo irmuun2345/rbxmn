@@ -5,7 +5,10 @@
 
 	const quote = $derived(checkout.selected);
 	const next = $derived(quote && tiers.find(t=>t.min > quote.robuxAmount));
-	const better = $derived(next && quoteRobux(next.min, checkout.levelDiscount));
+	// More Robux for less money: the next tier, or one of the specials.
+	const better = $derived(quote && [next && quoteRobux(next.min, checkout.levelDiscount), ...checkout.specials]
+		.filter(each=>each && each.robuxAmount > quote.robuxAmount && each.total < quote.total)
+		.sort((a,b)=>a!.total - b!.total)[0]);
 	let copyState = $state('');
 	function enter(value:string) {
 		copyState = '';
@@ -34,6 +37,19 @@
 			{Number(checkout.amount.replaceAll(',',''))>maxRobux ? 'Дээд хэмжээ '+formatNumber(maxRobux)+' Robux.' : '100-аас доошгүй бүхэл тоо оруулна уу.'}
 		{:else}100 Robux-оос эхлэн хүссэн хэмжээгээ оруулна уу.{/if}
 	</small>
+	{#if checkout.specials.length}
+		<div class="specials" role="group" aria-label="Special багц">
+			{#each checkout.specials as special (special.packageId)}
+				{@const picked = quote?.packageId === special.packageId}
+				<button class="special" class:is-picked={picked} aria-pressed={picked}
+					disabled={checkout.paymentOpening} onclick={()=>enter(String(special.robuxAmount))}>
+					<span class="tag">Special багц</span>
+					<strong>{formatNumber(special.robuxAmount)} Robux</strong>
+					<span class="cost">{#if special.savings}<s>{formatMnt(special.priceMnt)}</s>{/if} <b>{formatMnt(special.total)}</b></span>
+				</button>
+			{/each}
+		</div>
+	{/if}
 	<div class="shortcuts" role="group" aria-label="Хэмжээ сонгох">
 		{#each shortcuts as n}
 			<button class="lp-tile" class:is-picked={quote?.robuxAmount===n} aria-pressed={quote?.robuxAmount===n}
@@ -42,15 +58,20 @@
 	</div>
 	{#if quote}
 		<div class="breakdown" aria-live="polite">
-			<div>Үндсэн үнэ <b>{formatMnt(quote.priceMnt)}</b></div>
-			<div>Хямдрал <b>{quote.discountPercent}% · {quote.unitPrice} ₮ / Robux</b></div>
+			{#if quote.packageId}
+				<div><b class="tag">Special багц</b></div>
+				{#if quote.savings}<div>Энгийн үнэ <b>{formatMnt(quote.priceMnt)}</b></div>{/if}
+			{:else}
+				<div>Үндсэн үнэ <b>{formatMnt(quote.priceMnt)}</b></div>
+				<div>Хямдрал <b>{quote.discountPercent}% · {quote.unitPrice} ₮ / Robux</b></div>
+			{/if}
 			{#if checkout.levelDiscount}<div>Түвшний хямдрал <b>{checkout.levelDiscount}%</b></div>{/if}
-			<div class="saving">Хэмнэлт <b>{formatMnt(quote.savings)}</b></div>
+			{#if quote.savings || !quote.packageId}<div class="saving">Хэмнэлт <b>{formatMnt(quote.savings)}</b></div>{/if}
 			{#if checkout.bonusFor(quote)}<div class="saving">Эвентийн бонус <b>+{formatNumber(checkout.bonusFor(quote))} Robux</b></div>{/if}
 			<div class="sum"><b>Нийт төлөх дүн</b><strong>{formatMnt(quote.total)}</strong></div>
 			<button class="lp-link" onclick={copyPrice}>{copyState || 'Үнэ хуулах'}</button>
 		</div>
-		{#if better && better.total < quote.total}
+		{#if better}
 			<button class="deal" onclick={()=>enter(String(better.robuxAmount))}>
 				{formatNumber(better.robuxAmount)} Robux сонговол {formatMnt(quote.total-better.total)}-өөр хямд</button>
 		{/if}
@@ -69,6 +90,15 @@
 	.quantity .lp-rbx {width:23px;height:23px;flex-shrink:0}
 	small {font-size:13px;color:#506486;margin-top:-5px}
 	small.invalid {color:#b92d30}
+	.specials {display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:7px}
+	.special {display:grid;gap:3px;justify-items:start;padding:11px 14px;border:1.5px solid var(--lp-orange);border-radius:16px;background:var(--lp-orange-soft);color:var(--lp-ink);text-align:left}
+	.special strong {font-size:1.1rem;font-weight:900}
+	.special .cost {font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+	.special .cost b {font-size:1.05rem;font-weight:900}
+	.special s {color:#7a5634}
+	.special.is-picked {box-shadow:0 0 0 3px var(--lp-orange)}
+	.special:focus-visible {outline:3px solid #2f6bff;outline-offset:3px}
+	.tag {padding:2px 9px;border-radius:99px;background:#a84300;color:#fff;font-size:12px;font-weight:900}
 	.shortcuts,.tiers {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
 	.shortcuts button {min-height:42px;padding:5px 1px;place-items:center;border-radius:12px;font-size:.96rem;font-weight:900}
 	.tiers,.breakdown {background:#f0f5ff;border-radius:16px;color:#465b80;font-weight:700;padding:12px 6px;font-size:13px}

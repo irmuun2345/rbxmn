@@ -7,7 +7,7 @@
 
 import { $, escapeHtml, showResult } from '../common/dom.js';
 import { productIcon } from './product.js';
-import { tiers, fruits, quoteRobux } from '../common/shop.mjs';
+import { tiers, fruits, quoteRobux, quoteSpecial } from '../common/shop.mjs';
 import { request, jsonBody } from '../common/api.js';
 import { formatMnt, formatNumber, formatDateTime } from '../common/format.js';
 
@@ -151,6 +151,10 @@ function initEvents() {
 
 let currentPackages = [];
 
+const isSpecial = (pkg) => quoteSpecial({
+  robuxAmount: Number(pkg.robux_amount), priceMnt: Number(pkg.price_mnt), discountPercent: Number(pkg.discount_percent) || 0
+});
+
 function renderPackages() {
   if (!currentPackages.length) {
     $('packages-list').innerHTML = '<p class="hint">Багц үүсгээгүй байна.</p>';
@@ -161,6 +165,7 @@ function renderPackages() {
       <div>
         <strong>${formatNumber(pkg.robux_amount)} Robux</strong>
         <small>${formatMnt(pkg.price_mnt)}${pkg.discount_percent > 0 ? ` · -${Number(pkg.discount_percent)}% хямдралтай` : ''}${pkg.is_active ? '' : ' · Идэвхгүй'}</small>
+        ${pkg.is_active && !isSpecial(pkg) ? '<small>Энгийн үнээс хямд биш тул нүүр хуудсанд харагдахгүй.</small>' : ''}
       </div>
       <div class="action-buttons">
         <span class="badge ${pkg.is_active ? 'badge-active' : ''}">${pkg.is_active ? 'Идэвхтэй' : 'Идэвхгүй'}</span>

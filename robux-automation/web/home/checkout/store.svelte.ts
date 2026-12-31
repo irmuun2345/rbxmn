@@ -9,11 +9,12 @@ import { openGroupWindow, watchForJoin } from '../../../public/js/common/join-wa
 import { statusView, isOpen, isSending, QUICK_CHECKS } from '../../../public/js/storefront/order-status-view.js';
 import { takeIntent, rememberIntent } from '../../../public/js/storefront/topup.js';
 import { vipView, vipMaxText } from '../../../public/js/common/vip.js';
-import { quoteRobux, parseAmount, fruitById } from '../../../public/js/common/shop.mjs';
+import { quoteRobux, quoteTyped, specialsFrom, fruitById } from '../../../public/js/common/shop.mjs';
 import type { Problem } from '../../shared/game-steps';
 export const RETURN_PATH = '/#checkout';
 
-export type Package = NonNullable<ReturnType<typeof quoteRobux>>;
+export type Package = NonNullable<ReturnType<typeof quoteRobux>> & { /** One of the admin's, not the ordinary price. */ packageId?: number };
+type ListedPackage = { id: number; robuxAmount: number; priceMnt: number; discountPercent: number };
 export type LiveEvent = { name: string; bonusPercent: number; endsAt: string };
 
 /** 'manual' is never picked from the list: it is "pay now, an admin sets it up". */
@@ -138,6 +139,9 @@ const fromCreated = (created: any, method: MethodId, recipient?: Recipient): Ord
   bonusPercent: Number(created.bonusPercent) || 0
 });
 
+/** What the server is asked to price: one of the admin's packages, or an amount. */
+const topupBody = (pkg: Package) => pkg.packageId ? { packageId: pkg.packageId } : { robuxAmount: pkg.robuxAmount };
+
 const formatN = (n: number) => new Intl.NumberFormat('mn-MN').format(n);
 
 class Checkout {
@@ -147,6 +151,7 @@ class Checkout {
   fruitId = $state('');
   fruit = $derived(this.shop === 'fruit' ? fruitById(this.fruitId) : null);
   event = $state<LiveEvent | null>(null);
+  private packages = $state.raw<ListedPackage[]>([]);
 
 
 
@@ -225,9 +230,15 @@ class Checkout {
   /** An admin may be offered on a username order; the dashboard's switch. */
   guestManual = $state(true);
 
-  selected = $derived(this.shop === 'fruit'
+  /** The admin's packages that beat the ordinary price: «Special багц». */
+  specials = $derived<Package[]>(specialsFrom(this.packages, this.levelDiscount));
+  selected = $derived<Package | null>(this.shop === 'fruit'
     ? (this.fruit ? quoteRobux(this.fruit.amount) : null)
-    : quoteRobux(parseAmount(this.amount), this.levelDiscount));
+    : this.quoteFor(this.amount));
+
+  private quoteFor(text: unknown): Package | null {
+    return quoteTyped(text, this.specials, this.levelDiscount);
+  }
 
   priceFor(pkg: Package) {
     return pkg.total;
@@ -316,15 +327,15 @@ class Checkout {
     const intent = takeIntent();
     // A name typed on /app: known before the order form is first drawn.
     if (intent?.kind === 'guest') this.guestName = String(intent.username || '');
-    await Promise.all([this.loadEvent(), this.restoreSession(), this.loadContact()]);
+    await Promise.all([this.loadEvent(), this.loadPackages(), this.restoreSession(), this.loadContact()]);
     if (this.selected && this.session === 'in' && this.phone === 'linked') this.syncMethod();
 
     if (intent?.kind === 'guest') {
-      if (quoteRobux(intent.value)) this.enterAmount(String(intent.value));
+      if (this.quoteFor(intent.value)) this.enterAmount(String(intent.value));
       else if (this.session === 'out' && this.guestName) this.notice = `@${this.guestName} аккаунтад авна. Robux-ын хэмжээгээ сонгоно уу.`;
     }
     else if (intent?.kind === 'fruit' && fruitById(intent.fruitId)) this.chooseFruit(intent.fruitId);
-    else if (intent?.kind === 'quantity' && quoteRobux(intent.value)) {
+    else if (intent?.kind === 'quantity' && this.quoteFor(intent.value)) {
       // Back from choosing a game: keep the method they went for.
       if (intent.method) {
         this.method = intent.method;
@@ -342,6 +353,19 @@ class Checkout {
     } catch {
       this.event = null;
     }
+  }
+
+  async loadPackages() {
+    try {
+      this.packages = (await request('/packages')).packages;
+    } catch { /* The ordinary prices still work without them. */ }
+  }
+
+  /** An order was refused: the special may have ended or been repriced. */
+  private async recheckSpecial(pkg: Package) {
+    if (!pkg.packageId) return;
+    await this.loadPackages();
+    if (this.selected?.total !== pkg.total) this.forgetGuestCheck();
   }
 
   async loadContact() {
@@ -694,13 +718,16 @@ class Checkout {
     this.preparing = true;
     try {
       const made = await request('/gamepass/prepare', jsonBody('POST', {
-        robuxAmount: pkg.robuxAmount, recipientId: this.userId, universeId: this.universeId
+        ...topupBody(pkg), recipientId: this.userId, universeId: this.universeId
       }), 'Game Pass бэлдэж чадсангүй. Дахин оролдоно уу.');
       if (!made.orderId) return true;
       this.showOrder(fromCreated(made, 'gamepass'));
       return false;
     } catch (e) {
-      if (!this.explain(e as Error)) throw e;
+      if (!this.explain(e as Error)) {
+        await this.recheckSpecial(pkg);
+        throw e;
+      }
       return false;
     } finally { this.preparing = false; }
   }
@@ -735,7 +762,7 @@ class Checkout {
     try {
       const url = fruit ? '/create-fruit-order' : method === 'group' ? '/create-group-order' : method === 'robux_send' ? '/create-robux-send-order' : method === 'manual' ? '/create-manual-order' : '/create-gamepass';
       const created = await request(url, jsonBody('POST', {
-        ...(fruit ? {fruitId:fruit.id} : {robuxAmount:pkg.robuxAmount}), recipientId: this.userId,
+        ...(fruit ? {fruitId:fruit.id} : topupBody(pkg)), recipientId: this.userId,
         universeId: method === 'gamepass' ? this.universeId : undefined
       }), 'Захиалга үүсгэж чадсангүй.');
       this.showOrder(fromCreated(created, method));
@@ -744,7 +771,10 @@ class Checkout {
       this.reviewedOrder = actual.id;
       await this.openPayment();
     } catch (e) {
-      if (!this.explain(e as Error)) throw e;
+      if (!this.explain(e as Error)) {
+        await this.recheckSpecial(pkg);
+        throw e;
+      }
     } finally { this.paymentOpening = false; }
   }
 
@@ -772,8 +802,14 @@ class Checkout {
   private async checkGuest(user: Recipient, note = '') {
     const pkg = this.selected, turn = ++this.guestTurn;
     if (!pkg) return;
-    const found = await request('/guest/vip', jsonBody('POST', { recipientId: user.id, robuxAmount: pkg.robuxAmount }),
-      'Аккаунтыг шалгаж чадсангүй. Дахин оролдоно уу.');
+    let found;
+    try {
+      found = await request('/guest/vip', jsonBody('POST', { recipientId: user.id, ...topupBody(pkg) }),
+        'Аккаунтыг шалгаж чадсангүй. Дахин оролдоно уу.');
+    } catch (e) {
+      await this.recheckSpecial(pkg);
+      throw e;
+    }
     if (turn !== this.guestTurn) return;
     this.guestManual = found.guestManual !== false;
     this.guestCheck = { user, vip: found.vip, robux: Number(found.robux), amountMnt: Number(found.amountMnt) };
@@ -795,7 +831,7 @@ class Checkout {
     this.paymentOpening = true;
     try {
       const created = await request('/guest/orders', jsonBody('POST', {
-        recipientId: user.id, phoneNumber: this.guestPhone, ...(fruit ? { fruitId: fruit.id } : { robuxAmount: pkg.robuxAmount, method, robux, amountMnt })
+        recipientId: user.id, phoneNumber: this.guestPhone, ...(fruit ? { fruitId: fruit.id } : { ...topupBody(pkg), method, robux, amountMnt })
       }), 'Захиалга үүсгэж чадсангүй.');
       this.showOrder(fromCreated(created, method, user));
       this.loadGuestOrders();
@@ -810,8 +846,11 @@ class Checkout {
       if (data?.reason === 'guest_vip_changed' && data.vip && this.guestCheck) {
         this.guestCheck.vip = data.vip;
         this.guestNote = message;
-      } else if (data?.reason === 'price_changed') await this.checkGuest(user, message);
-      else throw e;
+      } else {
+        await this.recheckSpecial(pkg);
+        if (data?.reason !== 'price_changed') throw e;
+        await this.checkGuest(user, message);
+      }
     } finally { this.paymentOpening = false; }
   }
 

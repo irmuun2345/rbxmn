@@ -62,12 +62,12 @@ async function validTopup({packageId, robuxAmount, fruitId}) {
   return packageId === undefined && Boolean(quoteRobux(robuxAmount));
 }
 
-const sameTopup = ({ robuxAmount }) => (order) => order.delivery_method !== 'fruit' && Number(order.price) === Number(robuxAmount);
-
 const ROBLOX_SILENT_MESSAGE = 'Roblox хариу өгсөнгүй тул тоглоомыг тань шалгаж чадсангүй. Түр хүлээгээд дахин оролдоно уу.';
 const problemText = (problems) => problems.map((each) => `${each.title}. ${each.text}`).join(' ') || null;
 
 class GamePassController {
+  static validTopup = validTopup;
+
   constructor(dbHelpers, RobloxAuth) {
     this.dbHelpers = dbHelpers;
     this.RobloxAuth = RobloxAuth;
@@ -100,6 +100,18 @@ class GamePassController {
       this.dbHelpers.getOpenOrdersForUser(userId, (error, rows) => (error ? reject(error) : resolve(rows)));
     });
     return open.find((order) => OPEN_FOR_BUYER.includes(order.status)) || open.find(isSame) || null;
+  }
+
+  getPackage(id) {
+    return new Promise((resolve, reject) => {
+      this.dbHelpers.getPackageById(Number(id), (error, row) => (error ? reject(error) : resolve(row)));
+    });
+  }
+
+  // Whether an order is for the Robux being asked for now, by amount or package.
+  async sameTopup({ robuxAmount, packageId }) {
+    const robux = Number(robuxAmount ?? (await this.getPackage(packageId))?.robux_amount);
+    return (order) => order.delivery_method !== 'fruit' && Number(order.price) === robux;
   }
 
   // A guest agreed to an amount and a price. If either has changed since, they
@@ -143,12 +155,10 @@ class GamePassController {
         pkg = { robux_amount: amount, price_mnt: rate.priceMnt, discount_percent: rate.discountPercent, is_active: true };
       }
     } else {
-      pkg = await new Promise((resolve, reject) => {
-        this.dbHelpers.getPackageById(Number(packageId), (error, row) => (error ? reject(error) : resolve(row)));
-      });
+      pkg = await this.getPackage(packageId);
     }
     if (!pkg || !pkg.is_active) {
-      const error = new Error('Сонгосон Robux багц олдсонгүй.');
+      const error = new Error('Энэ багц дууссан байна. Үнээ шалгаад дахин үргэлжлүүлнэ үү.');
       error.code = 'PACKAGE_NOT_FOUND';
       throw error;
     }
@@ -709,7 +719,7 @@ class GamePassController {
     try {
       if (!guest) await ensurePhoneLinked(this.dbHelpers, userId);
 
-      const existing = await this.orderInTheWay(req, userId, sameTopup(req.body));
+      const existing = await this.orderInTheWay(req, userId, await this.sameTopup(req.body));
       if (existing) {
         return this.respondWithExistingOrder(res, existing);
       }
@@ -871,7 +881,7 @@ class GamePassController {
     try {
       if (!isGuest(req)) await ensurePhoneLinked(this.dbHelpers, userId);
 
-      const existing = await this.orderInTheWay(req, userId, sameTopup(req.body));
+      const existing = await this.orderInTheWay(req, userId, await this.sameTopup(req.body));
       if (existing) {
         return this.respondWithExistingOrder(res, existing);
       }
