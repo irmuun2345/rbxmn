@@ -68,9 +68,10 @@ export type GuestVip = {
   status: 'ready' | 'waiting' | 'restricted' | 'not_member' | 'low_balance' | 'unknown' | 'off';
   requiredDays?: number;
   daysRemaining?: number;
-  /** Only when they are not a member: where to join. */
-  groupUrl?: string;
 };
+
+/** Whether a paid username order's account is in our Roblox group. */
+export type GuestGroup = { isMember: boolean; requiredDays: number; groupUrl: string | null };
 
 export type Order = {
   id: number;
@@ -205,7 +206,7 @@ class Checkout {
   live = $derived(Boolean(this.order && !this.statusError && (this.confirmingPayment
     || (isSending(this.order.status, this.order.method) && this.quickPolls > 0))));
 
-  /** Set when «Төлөх» was refused because the buyer is not in our group. */
+  /** They were sent to the group page from a paid order, and may be back. */
   private awaitingJoin = false;
   confirmingJoin = $state(false);
   /** The group page is open and we are asking whether they have joined. */
@@ -215,7 +216,8 @@ class Checkout {
   /** Said once above an empty checkout, e.g. after cancelling. */
   notice = $state('');
   private stopJoinWatch: (() => void) | null = null;
-  joinPrompt = $state<{ groupUrl: string | null; error: string } | null>(null);
+  /** The same step for an order placed by username; null until known. */
+  guestGroup = $state<GuestGroup | null>(null);
   /** What the pending route still needs from the buyer's own game. */
   gamePrompt = $state<{ kind: 'select' } | { kind: 'setup'; problems: Problem[] } | { kind: 'admin'; reason: string | null } | null>(null);
   /** Our Facebook page, for admin-delivered orders once paid. */
@@ -422,7 +424,6 @@ class Checkout {
     this.forgetGuestCheck();
     this.methodPinned = false;
     this.method = null;
-    this.joinPrompt = null;
     if (this.selected) this.syncMethod();
   }
 
@@ -533,11 +534,17 @@ class Checkout {
     };
   }
 
-  /** Opens the group page, then carries on by itself once they have joined. */
+  /** Where to ask, through our server, whether the order's account has joined. */
+  private groupPath(order: Order) {
+    return order.recipient ? `/guest/orders/${order.id}/group` : '/group/membership';
+  }
+
+  /** From a paid order: opens the group page and notices when they have joined. */
   joinGroup() {
+    const order = this.order;
     this.groupError = '';
-    const url = this.joinPrompt?.groupUrl || this.vip?.groupUrl || this.access?.group.groupUrl;
-    if (!url) return;
+    const url = order?.recipient ? this.guestGroup?.groupUrl : this.vip?.groupUrl || this.access?.group.groupUrl;
+    if (!order || !url) return;
     this.awaitingJoin = true;
     this.watchingJoin = true;
     openGroupWindow(url);
@@ -545,10 +552,12 @@ class Checkout {
     this.stopJoinWatch = watchForJoin(
       () => {
         this.endJoinWatch();
-        if (this.vip) this.vip.isMember = true;
-        this.afterJoin();
+        const group = order.recipient ? this.guestGroup : this.vip;
+        if (group) group.isMember = true;
+        this.checkGroup();
       },
-      () => this.endJoinWatch()
+      () => this.endJoinWatch(),
+      this.groupPath(order)
     );
   }
 
@@ -558,11 +567,6 @@ class Checkout {
     this.watchingJoin = false;
   }
 
-  closeJoinPrompt() {
-    this.joinPrompt = null;
-    this.endJoinWatch();
-  }
-
   /**
    * The buyer is back on our tab after the group page. Checked at once rather
    * than at the next beat of the watch.
@@ -570,35 +574,7 @@ class Checkout {
   async returnedFromGroup() {
     if (!this.awaitingJoin || document.hidden) return;
     this.awaitingJoin = false;
-    await this.afterJoin();
-  }
-
-  /**
-   * With an order waiting, go on to its payment; otherwise only refresh what
-   * they can use. Roblox can take a few seconds to show a new member, hence
-   * the repeats.
-   */
-  private async afterJoin() {
-    if (this.confirmingJoin) return;
-    if (!this.joinPrompt) {
-      if (this.session !== 'in') return;
-      if (this.order) return this.checkGroup();
-      if (this.phone === 'linked') await this.checkAccess();
-      else await this.loadVip();
-      return;
-    }
-    this.confirmingJoin = true;
-    try {
-      for (let attempt = 0; attempt < 3 && this.joinPrompt; attempt += 1) {
-        if (attempt) await new Promise((resolve) => setTimeout(resolve, 2000));
-        if (this.joinPrompt) await this.openPayment();
-      }
-    } catch (e) {
-      if (this.joinPrompt) this.joinPrompt.error = (e as Error).message;
-    } finally {
-      this.confirmingJoin = false;
-      if (!this.joinPrompt) this.endJoinWatch();
-    }
+    await this.checkGroup();
   }
 
   /**
@@ -606,23 +582,35 @@ class Checkout {
    * they are a member. A new one can take a few seconds to show.
    */
   async checkGroup() {
-    if (this.confirmingJoin) return;
+    const order = this.order;
+    if (!order || this.confirmingJoin) return;
     this.confirmingJoin = true;
     this.groupError = '';
     try {
       for (let attempt = 0; attempt < 3; attempt += 1) {
         if (attempt) await new Promise((resolve) => setTimeout(resolve, 2000));
-        const vip = await request('/group/membership');
+        const group = await request(this.groupPath(order));
+        if (this.order?.id !== order.id) return;
         // The watch may have seen them join while this was on its way.
-        if (!vip.isMember && this.vip?.isMember) continue;
-        this.vip = vip;
-        this.vipState = 'ready';
-        if (vip.isMember) return this.endJoinWatch();
+        if (!group.isMember && (order.recipient ? this.guestGroup : this.vip)?.isMember) continue;
+        if (order.recipient) this.guestGroup = group;
+        else {
+          this.vip = group;
+          this.vipState = 'ready';
+        }
+        if (group.isMember) return this.endJoinWatch();
       }
-      if (!this.vip?.isMember) this.groupError = 'Таныг группд хараахан харагдахгүй байна. Roblox дээр Join дарсан эсэхээ шалгаад дахин оролдоно уу.';
+      if (!(order.recipient ? this.guestGroup : this.vip)?.isMember) this.groupError = 'Таныг группд хараахан харагдахгүй байна. Roblox дээр Join дарсан эсэхээ шалгаад дахин оролдоно уу.';
     } catch (e) {
-      this.groupError = (e as Error).message;
+      if (this.order?.id === order.id) this.groupError = (e as Error).message;
     } finally { this.confirmingJoin = false; }
+  }
+
+  /** A paid username order is on screen. No answer means no prompt. */
+  async loadGuestGroup(id: number) {
+    this.guestGroup = null;
+    const group = await request(`/guest/orders/${id}/group`).catch(() => null);
+    if (this.order?.id === id) this.guestGroup = group;
   }
 
   async switchAccount() {
@@ -857,21 +845,11 @@ class Checkout {
         this.guestHold = body.vip;
         return;
       }
-      if (body?.reason === 'group_join_required') {
-        this.joinPrompt = {
-          groupUrl: body.groupUrl || null,
-          error: this.joinPrompt
-            ? 'Таныг группд хараахан харагдахгүй байна. Roblox дээр Join дарсан эсэхээ шалгаад хэдэн секундийн дараа дахин оролдоно уу.'
-            : ''
-        };
-        return;
-      }
       this.reviewedOrder = null;
       this.orderError = (e as Error).message;
       throw e;
     }
     this.reviewedOrder = null;
-    this.joinPrompt = null;
     this.guestHold = null;
     const link = String(data.followUpLink || '');
     if (!/^https:\/\//i.test(link)) {
@@ -967,7 +945,9 @@ class Checkout {
     this.accessState = 'idle';
     this.universeId = '';
     if (this.pollTimer) clearTimeout(this.pollTimer);
-    this.closeJoinPrompt();
+    this.endJoinWatch();
+    this.awaitingJoin = false;
+    this.guestGroup = null;
     this.groupError = '';
     // The one being left stays in the list, as it is now.
     if (this.order?.recipient) this.loadGuestOrders();

@@ -58,9 +58,9 @@ class PaymentController {
   }
 
   // The check that runs when a buyer presses «Төлөх», before the payment page
-  // opens. A buyer on «Энгийн цэнэглэлт» pays first and is asked to join our
-  // Roblox group on the order screen afterwards; every other method needs them
-  // in it to pay. A member who can
+  // opens. Nobody is asked to join our Roblox group here: the order screen does
+  // that once the money is in. Only a VIP order is refused for a buyer who is
+  // not in the group, since the group could not pay them. A member who can
   // already be paid out by the group, by Roblox's own answer, is moved onto the group payout, so the webhook delivers it
   // straight away.
   //
@@ -77,8 +77,7 @@ class PaymentController {
       // back, press pay" works on the first try.
       const eligibility = await checkBuyerVip(db, user, groupId);
       if (!eligibility.isMember) {
-        if (order.delivery_method === 'gamepass') return {};
-        return { joinRequired: true, groupUrl: `https://www.roblox.com/communities/${groupId}` };
+        return order.delivery_method === 'group' ? { vipClosed: true } : {};
       }
 
       // Roblox would refuse this payout, so do not take the money for it.
@@ -218,12 +217,11 @@ class PaymentController {
           error: 'Шууд цэнэглэх боломжтой эсэхийг одоогоор баталгаажуулж чадсангүй. Төлбөр аваагүй байна.'
         });
       }
-      if (gate.joinRequired) {
+      if (gate.vipClosed) {
         return res.status(409).json({
           success: false,
-          error: 'Төлбөр төлөхийн өмнө манай Roblox группд нэгдэнэ үү.',
-          reason: 'group_join_required',
-          groupUrl: gate.groupUrl
+          error: 'VIP цэнэглэлт одоогоор боломжгүй байна. Төлбөр аваагүй. Захиалгаа цуцлаад өөр аргаар цэнэглэнэ үү.',
+          reason: 'vip_closed'
         });
       }
 

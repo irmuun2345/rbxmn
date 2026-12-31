@@ -119,10 +119,39 @@ async function run() {
     assert.equal((await decide({ member: new Promise(() => {}) })).status, 'unknown', 'timeout');
     assert.equal((await decide({ funds: 299 })).status, 'low_balance');
     assert.equal((await decide({ funds: new Error('down') })).status, 'unknown');
-    // Someone outside the group is told where to join; nobody else is.
-    assert.match(publicVip(await decide({ member: false, payout: 'NotInGroup' })).groupUrl, /^https:\/\/www\.roblox\.com\/communities\/\d+$/);
-    assert.equal(publicVip(await decide({})).groupUrl, undefined);
-    assert.equal(publicVip(await decide({ payout: 'PayoutRestricted' })).groupUrl, undefined);
+    assert.deepEqual(publicVip(await decide({ member: false, payout: 'NotInGroup' })), { status: 'not_member', requiredDays: 14 });
+
+    // --- joining the group is asked for once they have paid, never before ---
+    {
+      const [buyer, stranger] = [browser(), browser()];
+      const id = await meet(buyer);
+      roblox = { ...eligible, member: false, payout: 'NotInGroup' };
+      const before = await buyer('/guest/vip', { recipientId: id, robuxAmount: 300 });
+      assert.equal(before.vip.status, 'not_member');
+      const placed = await buyer('/guest/orders', order(id, { method: 'manual' }));
+      const { id: orderId } = (await buyer('/guest/orders')).gamePasses[0];
+      const paying = await buyer(`/orders/${orderId}/checkout`, pay(id));
+      assert.equal(paying.status, 200, 'an outsider may pay');
+      const early = await buyer(`/guest/orders/${orderId}/group`);
+      assert.deepEqual([early.status, early.reason], [409, 'not_paid']);
+      assert.doesNotMatch(JSON.stringify([before, placed, paying, early]), /communities/, 'nothing says where to join yet');
+
+      for (const status of ['fulfillment_pending', 'completed']) {
+        await sql('UPDATE game_passes SET status=$2 WHERE id=$1', [orderId, status]);
+        const { isMember, requiredDays, groupUrl } = await buyer(`/guest/orders/${orderId}/group`);
+        assert.deepEqual({ isMember, requiredDays, groupUrl }, { isMember: false, requiredDays: 14, groupUrl: 'https://www.roblox.com/communities/900' });
+      }
+      assert.equal((await stranger(`/guest/orders/${orderId}/group`)).status, 404, "somebody else's order");
+      roblox = { ...eligible };
+      const joined = await buyer(`/guest/orders/${orderId}/group`);
+      assert.deepEqual([joined.isMember, joined.groupUrl], [true, null]);
+      roblox = { ...eligible, member: new Error('down') };
+      assert.equal((await buyer(`/guest/orders/${orderId}/group`)).status, 502);
+      await sql("UPDATE game_passes SET status='refunded' WHERE id=$1", [orderId]);
+      assert.equal((await buyer(`/guest/orders/${orderId}/group`)).status, 409);
+      await sql('DELETE FROM game_passes WHERE id=$1', [orderId]);
+    }
+
     // Left and came back: what was remembered of the first time is dropped.
     const back = String(next += 1);
     roblox = { ...eligible };

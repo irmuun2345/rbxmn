@@ -35,11 +35,6 @@ export function vipView(vip) {
     title: 'VIP төлөв тодорхойгүй байна.',
     text: 'Roblox дээр шалгаж чадсангүй. Түр хүлээгээд дахин шалгана уу.'
   };
-  if (vip.status === 'not_member') return {
-    ...wait,
-    title: 'Та манай группт нэгдээгүй байна.',
-    text: `Группт нэгдсэнээс хойш ${days} хоногийн дараа Roblox зөвшөөрвөл VIP нээгдэнэ.`
-  };
   if (vip.eligible) return {
     tone: 'open',
     badge: 'VIP ✓',

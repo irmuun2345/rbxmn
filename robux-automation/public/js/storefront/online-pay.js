@@ -56,11 +56,9 @@ export async function openCheckout(url, options = { method: 'POST' }) {
 
 /**
  * Wires a "pay" button. `invoiceUrl()` returns the endpoint for the current
- * order/gift card, or null when there is none. `onRefused(error, retry)`, if
- * given, may take over a refusal (return true) — the order page uses it to
- * ask the buyer to join the group first; `retry` tries the payment again.
+ * order/gift card, or null when there is none.
  */
-export function initOnlinePayButton(prefix, invoiceUrl, onRefused = null, review = null) {
+export function initOnlinePayButton(prefix, invoiceUrl, review = null) {
   const button = $(`${prefix}online-pay-btn`);
   if (!button) return;
 
@@ -83,7 +81,6 @@ export function initOnlinePayButton(prefix, invoiceUrl, onRefused = null, review
       await openCheckout(url, options);
     } catch (error) {
       setLoading(button, false);
-      if (onRefused?.(error, () => openCheckout(url, options))) return;
       showResult(result, error.message, true);
     }
   });

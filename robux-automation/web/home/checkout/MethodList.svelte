@@ -102,9 +102,6 @@
 				{#if m.available}<span class="lp-method-eta">{m.eta}</span>{/if}
 				<span class="lp-method-detail">{m.available ? m.detail : m.reason}</span>
 			</button>
-			{#if m.id === 'group' && checkout.vip?.status === 'not_member'}
-				<button type="button" class="lp-ghost lp-wide" onclick={() => checkout.joinGroup()}>Группд нэгдэх</button>
-			{/if}
 			{#if m.id === 'gamepass' && picked && checkout.contactUrl}
 				<AdminHelp ask={() => checkout.askAdmin()} disabled={checkout.paymentOpening || checkout.preparing} />
 			{/if}

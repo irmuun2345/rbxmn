@@ -35,9 +35,13 @@
 	const moving = $derived(!done && !failed && !refund && !cancelled && (checkout.live || PAID.includes(order.status)));
 	const fruit = $derived(order.method === 'fruit');
 	const contactAdmin = $derived((fruit || ['robux_send', 'manual'].includes(order.method)) && PAID.includes(order.status));
-	// Asked once the money is in, not before it: see groupGateBeforePayment.
-	const groupStep = $derived(order.method === 'gamepass' && (done || PAID.includes(order.status)));
-	const vip = $derived(checkout.vip);
+	// The only place that asks anyone to join our group: once the money is in.
+	const groupStep = $derived(!fruit && (done || PAID.includes(order.status)));
+	const group = $derived(order.recipient ? checkout.guestGroup : checkout.vip);
+	const guestGroupOrder = $derived(groupStep && order.recipient ? order.id : null);
+	$effect(() => {
+		if (guestGroupOrder !== null) checkout.loadGuestGroup(guestGroupOrder);
+	});
 	const facebook = $derived(fruit ? fruitContact : checkout.contactUrl);
 
 	async function requestRefund() {
@@ -118,6 +122,9 @@
 	}
 </script>
 
+<svelte:window onfocus={() => checkout.returnedFromGroup()} />
+<svelte:document onvisibilitychange={() => checkout.returnedFromGroup()} />
+
 <div class="lp-order">
 	<div class="lp-order-head" class:is-fresh={checkout.justCompleted} class:is-ok={done || pendingWait} class:is-bad={failed}>
 		<img class="lp-order-art" src={art} alt="" width="1086" height="1448" />
@@ -179,17 +186,21 @@
 	{#if pendingWait}
 		<a href="https://www.roblox.com/transactions" target="_blank" rel="noopener noreferrer">Pending Robux шалгах</a>
 	{/if}
-	{#if groupStep && vip?.isMember}
-		{@const v = vipView(vip)}
+	{#if groupStep && group?.isMember}
+		<!-- A VIP order was only possible as a member: nothing to tell them. -->
+		{#if order.method !== 'group'}
+		{@const v = !order.recipient && checkout.vip ? vipView(checkout.vip) : null}
 		<div class="lp-status is-ok lp-group" role="status">
-			<strong>✓ Та манай группд нэгдсэн байна</strong>
-			{#if v.tone !== 'blocked'}<p>{v.title} {v.text}</p>{/if}
+			<strong>✓ {order.recipient ? `@${who} манай группд нэгдсэн байна` : 'Та манай группд нэгдсэн байна'}</strong>
+			{#if v && v.tone !== 'blocked'}<p>{v.title} {v.text}</p>{/if}
 		</div>
-	{:else if groupStep && vip}
+		{/if}
+	{:else if groupStep && group}
 		<div class="lp-status lp-group">
-			<span class="lp-pill">Дараагийн алхам</span>
+			<!-- Sending the code comes first for an order an admin delivers. -->
+			<span class="lp-pill">{contactAdmin ? 'Дараагийн удаа шууд авах бол' : 'Дараагийн алхам'}</span>
 			<strong>Манай Roblox группд нэгдээрэй</strong>
-			<p><b>@{who}</b> аккаунтаар <b>Join</b> дарна уу. VIP эрхийн {vip.requiredDays ?? 14} хоног яг нэгдсэн мөчөөс тоологдоно. Дараа нь Roblox зөвшөөрвөл цэнэглэлтээ 5 хоног хүлээхгүй, шууд авна.</p>
+			<p><b>@{who}</b> аккаунтаар <b>Join</b> дарна уу. VIP эрхийн {group.requiredDays ?? 14} хоног яг нэгдсэн мөчөөс тоологдоно. Дараа нь Roblox зөвшөөрвөл цэнэглэлтээ 5 хоног хүлээхгүй, шууд авна.</p>
 			{#if checkout.watchingJoin && !checkout.confirmingJoin}
 				<p class="lp-join-wait" role="status"><span class="lp-spinner" aria-hidden="true"></span> Таныг группд нэгдэхийг хүлээж байна…</p>
 			{/if}
@@ -197,11 +208,8 @@
 			<button type="button" class="lp-cta" onclick={() => checkout.joinGroup()}>{checkout.watchingJoin ? 'Группийн хуудсыг дахин нээх' : 'Группд нэгдэх'}</button>
 			<button type="button" class="lp-ghost lp-wide" disabled={checkout.confirmingJoin} onclick={() => checkout.checkGroup()}>{checkout.confirmingJoin ? 'Шалгаж байна…' : 'Нэгдсэн, шалгах'}</button>
 		</div>
-	{:else if groupStep && checkout.vipState === 'error'}
+	{:else if groupStep && !order.recipient && checkout.vipState === 'error'}
 		<button type="button" class="lp-link" disabled={checkout.confirmingJoin} onclick={() => checkout.checkGroup()}>Группийн гишүүнчлэлээ шалгах</button>
-	{/if}
-	{#if done && !fruit && !order.recipient && !['group', 'gamepass'].includes(order.method)}
-		<p class="lp-note">Манай Roblox группт 14 хоног гишүүн байсны дараа VIP эрх нээгдэх боломжтой. VIP эрхтэй бол админд бичихгүйгээр шууд цэнэглэнэ.</p>
 	{/if}
 	<dl class="lp-receipt">
 		<div><dt>Хүлээн авагч</dt><dd>@{who}</dd></div>
