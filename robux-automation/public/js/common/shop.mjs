@@ -64,6 +64,10 @@ export const fruits = [
   id:name.toLowerCase(), name, amount, index, title:'Permanent ' + name
 }));
 export const fruitContact = 'https://www.facebook.com/rbx.mn.shop';
+// The other way to reach us, for when the Facebook page is down. The order code
+// goes in the subject so the buyer only has to press send.
+export const supportEmail = 'support@rbx.mn';
+export const supportMailto = reference => 'mailto:' + supportEmail + (reference ? '?subject=' + encodeURIComponent(reference) : '');
 export const fruitById = id => fruits.find(item => item.id === id);
 
 // The gold frames in the two 1024 × 1536 posters have different row pitches.

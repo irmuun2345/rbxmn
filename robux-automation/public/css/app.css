@@ -1114,6 +1114,10 @@ button.data-row:hover {
 
 .detail-actions .btn { flex: 1; }
 
+/* Messenger and, beside it, the email that works when Facebook does not. */
+.help-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.35rem 0.75rem; font-size: 0.85rem; }
+.help-links a:not(.btn) { color: inherit; }
+
 /* ---------- the package picker ----------
 
    Rendered by packages.js through the same function that draws the front

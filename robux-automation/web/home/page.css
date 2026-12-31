@@ -429,6 +429,8 @@ details.lp-self{display:block}
 
 .lp-contact .lp-cta { text-align: center; text-decoration: none; }
 
+.lp-order .lp-contact .lp-ghost { color: var(--lp-blue); text-align: center; text-decoration: none; }
+
 /* ---------- pay ---------- */
 
 .lp-pay {
