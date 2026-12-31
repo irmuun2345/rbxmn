@@ -179,6 +179,14 @@ body.lp .mm-auth-btn.is-secondary { color: var(--lp-blue-deep); }
 
 body.lp .mm-auth-btn.is-secondary:hover { background: var(--lp-blue-soft); }
 
+/* /app's sheet only: ordering by username instead of signing in. */
+.mm-guest { display: grid; gap: 0.5rem; margin-top: 1.1rem; padding-top: 1.1rem; border-top: 1px solid var(--lp-line-strong); }
+.mm-guest p { margin: 0; color: var(--lp-muted); font-size: 0.86rem; font-weight: 600; }
+.mm-guest label { font-size: 0.86rem; font-weight: 800; }
+.mm-guest input { width: 100%; min-height: 48px; padding: 0 0.9rem; border: 1.5px solid var(--lp-line-strong); border-radius: 14px; background: #fff; color: var(--lp-ink); font: inherit; font-size: 1rem; font-weight: 700; }
+.mm-guest .mm-auth-btn { margin-top: 0.2rem; }
+.mm-auth-back { display: block; margin-top: 1rem; color: var(--lp-muted); font-size: 0.86rem; font-weight: 700; text-align: center; }
+
 body.lp .mm-auth-intent { background: var(--lp-blue-soft); color: var(--lp-blue-deep); }
 
 body.lp .mm-qr { background: var(--lp-blue-soft); }

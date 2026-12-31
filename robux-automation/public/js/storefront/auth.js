@@ -19,6 +19,7 @@ import { loadOrders, resetOrders } from './orders.js';
 import { loadReferral } from './referral.js';
 import { resetOrderPanel } from './order.js';
 import { selectTab } from './tabs.js';
+import { rememberIntent } from './topup.js';
 
 // Everything the page can only fetch once a session exists.
 export function revealAuthenticated(username, universeIds = [], { land = true } = {}) {
@@ -104,6 +105,17 @@ function initSignIn() {
   if (takeLoginFailure()) authNote(LOGIN_FAILED_NOTE, true);
 }
 
+// For someone who cannot sign in: the front page takes orders by username, so
+// carry the name there, with the amount if one was asked for on the way in.
+function initGuestForm() {
+  $('guest-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const username = $('guest-form-name').value.trim().replace(/^@/, '');
+    rememberIntent({ kind: 'guest', username, value: state.customRobux || null });
+    window.location.assign('/#checkout');
+  });
+}
+
 function initLogout() {
   $('logout-btn').addEventListener('click', async () => {
     try {
@@ -148,5 +160,6 @@ function initLogout() {
 
 export function initAuth() {
   initSignIn();
+  initGuestForm();
   initLogout();
 }

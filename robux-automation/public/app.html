@@ -566,7 +566,7 @@
       <span class="badge" id="auth-state">Холбогдоогүй</span>
     </div>
 
-    <p class="mm-auth-lede">Энэ хэсгийг үзэхийн тулд Roblox аккаунтаа холбоно уу. Албан ёсны OAuth 2.0, нууц үг шаардахгүй.</p>
+    <p class="mm-auth-lede">Roblox аккаунтаа холбох эсвэл зөвхөн нэрээ бичээд Robux авна уу. Нууц үг шаардахгүй.</p>
 
     <button class="mm-auth-btn" id="generate-qr-btn" type="button">Roblox-оор нэвтрэх</button>
 
@@ -582,7 +582,19 @@
       </div>
     </details>
 
-    <a class="mm-auth-btn is-secondary" href="/">Нүүр хуудас руу буцах</a>
+    <!-- Roblox signs in nobody under 13. The order itself is placed on the
+         front page, which already takes one by username; see auth.js. -->
+    <form class="mm-guest" id="guest-form">
+      <strong>Нэвтрэхгүйгээр Robux авах</strong>
+      <p id="guest-form-note">13-аас доош насны аккаунтыг Roblox нэвтрүүлдэггүй. Тэгвэл нэрээ бичээд захиалаарай.</p>
+      <label for="guest-form-name">Roblox username (@-тэй нэр)</label>
+      <input id="guest-form-name" type="text" required maxlength="21" pattern="@?[A-Za-z0-9_]{3,20}"
+             title="3–20 тэмдэгт: латин үсэг, тоо, доогуур зураас" placeholder="Жишээ нь Builderman"
+             autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="guest-form-note">
+      <button class="mm-auth-btn is-secondary" type="submit">Нэрээрээ үргэлжлүүлэх</button>
+    </form>
+
+    <a class="mm-auth-back" href="/">Нүүр хуудас руу буцах</a>
 
     <p class="mm-note" id="qr-result" role="status" aria-live="polite" hidden></p>
   </dialog>

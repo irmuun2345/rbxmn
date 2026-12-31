@@ -25,6 +25,18 @@ const { db, dbHelpers } = require('../src/models/db');
 require('./session-fixture');
 const app = require('../src/app');
 const { writeLimiter } = require('../src/middleware/anti-scraping');
+
+// The box on /app takes the names this server takes, no more and no fewer.
+{
+  const page = require('node:fs').readFileSync(require('node:path').join(__dirname, '../public/app.html'), 'utf8');
+  const [, form] = page.match(/<form[^>]*id="guest-form"[^>]*>([\s\S]*?)<\/form>/);
+  const box = new RegExp(`^(?:${form.match(/pattern="([^"]+)"/)[1]})$`, 'v');
+  const { cleanName } = require('../src/services/guest-buyer');
+  for (const name of ['LittleOne', '@LittleOne', 'a_1', 'ab', 'x'.repeat(20), 'x'.repeat(21), 'two words', 'Кирилл', '@@name', '']) {
+    assert.equal(box.test(name), cleanName(name) !== null, name);
+  }
+}
+
 const http = global.fetch;
 const intents = [];
 global.fetch = async (url, options) => {

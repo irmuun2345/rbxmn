@@ -313,11 +313,17 @@ class Checkout {
   // ------------------------------------------------------------------
 
   async boot() {
+    const intent = takeIntent();
+    // A name typed on /app: known before the order form is first drawn.
+    if (intent?.kind === 'guest') this.guestName = String(intent.username || '');
     await Promise.all([this.loadEvent(), this.restoreSession(), this.loadContact()]);
     if (this.selected && this.session === 'in' && this.phone === 'linked') this.syncMethod();
 
-    const intent = takeIntent();
-    if (intent?.kind === 'fruit' && fruitById(intent.fruitId)) this.chooseFruit(intent.fruitId);
+    if (intent?.kind === 'guest') {
+      if (quoteRobux(intent.value)) this.enterAmount(String(intent.value));
+      else if (this.session === 'out' && this.guestName) this.notice = `@${this.guestName} аккаунтад авна. Robux-ын хэмжээгээ сонгоно уу.`;
+    }
+    else if (intent?.kind === 'fruit' && fruitById(intent.fruitId)) this.chooseFruit(intent.fruitId);
     else if (intent?.kind === 'quantity' && quoteRobux(intent.value)) {
       // Back from choosing a game: keep the method they went for.
       if (intent.method) {
@@ -437,7 +443,9 @@ class Checkout {
     if (this.order || this.paymentOpening) return;
     this.amount = text;
     this.forgetGuestCheck();
-    if (this.selected) this.syncMethod();
+    if (!this.selected) return;
+    this.notice = '';
+    this.syncMethod();
   }
 
   private syncMethod() {
