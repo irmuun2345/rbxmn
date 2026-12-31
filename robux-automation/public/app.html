@@ -159,7 +159,10 @@
             <div class="panel-head">
               <h2 class="h3">Захиалга</h2>
               <!-- Messenger is the help desk: anyone stuck can ask. -->
-              <a class="btn btn-ghost btn-sm support-link" href="#" target="_blank" rel="noopener noreferrer" hidden>Тусламж</a>
+              <div class="help-links">
+                <a class="btn btn-ghost btn-sm support-link" href="#" target="_blank" rel="noopener noreferrer" hidden>Тусламж</a>
+                <a href="mailto:support@rbx.mn">support@rbx.mn</a>
+              </div>
             </div>
 
             <div id="create-form">
@@ -237,7 +240,7 @@
                     <button class="btn btn-ghost btn-sm" type="button" id="gamepass-make-public" hidden>Public болгох</button>
                   </div>
                   <p class="notice" id="gamepass-setup-result" role="status" hidden></p>
-                  <p class="hint field-spaced">Тохируулахад асуудал гарвал <a class="support-link" href="#" target="_blank" rel="noopener noreferrer">манай Facebook-ээр холбогдоорой</a>.</p>
+                  <p class="hint field-spaced">Тохируулахад асуудал гарвал <a class="support-link" href="https://www.facebook.com/rbx.mn.shop" target="_blank" rel="noopener noreferrer">манай Facebook-ээр</a> эсвэл <a href="mailto:support@rbx.mn">support@rbx.mn</a> хаягаар холбогдоорой.</p>
                 </div>
               </div>
 
@@ -311,16 +314,17 @@
                    contact-admin.js. -->
               <div class="calc-card field-spaced contact-admin" id="contact-admin" hidden>
                 <strong class="contact-admin-title">✓ Төлбөр амжилттай</strong>
-                <p class="hint">Захиалгын кодоо хуулаад манай Facebook хуудсанд илгээнэ үү. Оператор захиалгыг шалгаж хүргэнэ.</p>
+                <p class="hint">Захиалгын кодоо хуулаад манай Facebook хуудсанд эсвэл имэйлээр илгээнэ үү. Оператор захиалгыг шалгаж хүргэнэ.</p>
                 <button type="button" class="btn btn-ghost full field-spaced" id="contact-admin-copy">Код хуулах</button>
                 <a class="btn btn-primary full field-spaced" id="contact-admin-link" href="#"
                    target="_blank" rel="noopener noreferrer">Facebook хуудас руу очих</a>
+                <a class="btn btn-ghost full field-spaced" id="contact-admin-email" href="mailto:support@rbx.mn">Имэйл · support@rbx.mn</a>
               </div>
 
               <!-- The order does not vanish when this is pressed: it keeps its
                    reference and stays in the history tab, resumable from
                    there. -->
-              <p class="hint field-spaced">Асуудал гарвал <a class="support-link" href="#" target="_blank" rel="noopener noreferrer">Facebook-ээр бидэнтэй холбогдоорой</a>.</p>
+              <p class="hint field-spaced">Асуудал гарвал <a class="support-link" href="https://www.facebook.com/rbx.mn.shop" target="_blank" rel="noopener noreferrer">Facebook-ээр</a> эсвэл <a href="mailto:support@rbx.mn">support@rbx.mn</a> хаягаар бидэнтэй холбогдоорой.</p>
               <button class="btn btn-ghost full field-spaced" id="new-order-btn" type="button">Өөр захиалга үүсгэх</button>
             </div>
 
@@ -549,6 +553,7 @@
       <dl class="detail-list" id="order-detail-list"></dl>
       <div class="detail-actions">
         <a class="btn btn-primary" id="order-detail-facebook" target="_blank" rel="noopener noreferrer" hidden>Facebook хуудас руу очих</a>
+        <a class="btn btn-ghost" id="order-detail-email" href="mailto:support@rbx.mn" hidden>Имэйл · support@rbx.mn</a>
         <button class="btn btn-ghost" type="button" id="order-detail-refund" hidden>Буцаалт хүсэх</button>
         <button class="btn btn-ghost" type="button" id="order-detail-cancel" hidden>Захиалга цуцлах</button>
         <button class="btn btn-primary" type="button" id="order-detail-action" hidden></button>

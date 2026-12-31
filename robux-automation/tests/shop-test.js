@@ -18,6 +18,11 @@ function response() {
 async function run() {
   const {quoteRobux,parseAmount,fruits,fruitContact,maxRobux} = await import('../public/js/common/shop.mjs');
   assert.equal(fruitContact,'https://www.facebook.com/rbx.mn.shop');
+  // The Facebook page can be down, so every link to it has our email beside it.
+  const fs=require('fs'),publicDir=require('path').join(__dirname,'../public');
+  for(const file of fs.readdirSync(publicDir).filter(name=>name.endsWith('.html')))
+    for(const line of fs.readFileSync(publicDir+'/'+file,'utf8').split('\n').filter(text=>text.includes('href="'+fruitContact)))
+      assert.ok(line.split('href="'+fruitContact).slice(1).every(rest=>rest.slice(0,160).includes('mailto:support@rbx.mn')),file+': '+line.trim());
   assert.equal(fruits.length,36);
   assert.equal(new Set(fruits.map(f=>f.id)).size,36);
   assert.deepEqual(fruits.map(f=>quoteRobux(f.amount).total),[

@@ -1,8 +1,9 @@
 // «Админтай холбогдож шууд цэнэглэх» (Robux Send): once the order is paid, an
 // admin sends the Robux. The buyer copies their order code and sends it to our
-// Facebook page — on a phone the facebook.com link opens the Facebook app.
+// Facebook page — on a phone the facebook.com link opens the Facebook app — or
+// emails it, which still works when the page is down.
 
-import { fruitContact } from '../common/shop.mjs';
+import { fruitContact, supportMailto } from '../common/shop.mjs';
 import { $ } from '../common/dom.js';
 import { contactUrl } from './online-pay.js';
 
@@ -26,6 +27,7 @@ export async function renderContactAdmin({ deliveryMethod, status, reference }) 
   const link = $('contact-admin-link');
   link.hidden = !url;
   if (url) link.href = url;
+  $('contact-admin-email').href = supportMailto(currentReference);
   box.hidden = false;
 }
 

@@ -15,7 +15,7 @@ import { $, escapeHtml } from '../common/dom.js';
 import { formatMnt, formatNumber, formatStoredDateTime } from '../common/format.js';
 import { request, jsonBody } from '../common/api.js';
 import { canCancel, canRequestRefund, statusView } from './order-status-view.js';
-import { fruitContact } from '../common/shop.mjs';
+import { fruitContact, supportMailto } from '../common/shop.mjs';
 import { resumeOrder } from './order.js';
 import { resumeGiftCard } from './gift-cards.js';
 
@@ -101,6 +101,9 @@ function draw(entry) {
   const contact = $('order-detail-facebook');
   contact.hidden = !entry.productName || !['payment_approved','fulfillment_pending','fulfillment_processing'].includes(entry.status);
   if (!contact.hidden) contact.href = fruitContact;
+  const email = $('order-detail-email');
+  email.hidden = contact.hidden;
+  email.href = supportMailto(entry.reference);
   const refund = $('order-detail-refund');
   refund.hidden = entry.kind !== 'order' || !canRequestRefund(entry.status, entry.raw.delivery_method, entry.reference);
   refund.textContent = 'Буцаалт хүсэх';
