@@ -913,7 +913,7 @@ class GamePassController {
           paymentReference,
           banks: await this.getBankDetails()
         }),
-        message: 'Захиалга үүслээ. Төлсний дараа кодоо манай Facebook хуудсанд илгээнэ үү.',
+        message: 'Захиалга үүслээ. Төлсний дараа кодоо манай Facebook хуудсанд эсвэл support@rbx.mn хаягаар илгээнэ үү.',
         deliveryMethod: 'manual'
       });
     } catch (error) {
