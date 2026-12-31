@@ -45,7 +45,7 @@ async function decide(dbHelpers, robloxId, { robux, fresh }) {
       : payout;
     return now === 'Eligible'
       ? { status: 'unknown', reason: 'answers_disagree', requiredDays }
-      : { status: 'not_member', reason: 'not_a_member', requiredDays, groupUrl: `https://www.roblox.com/communities/${groupId}` };
+      : { status: 'not_member', reason: 'not_a_member', requiredDays };
   }
   if (payout === 'NotInGroup') return { status: 'unknown', reason: 'answers_disagree', requiredDays };
 
@@ -93,9 +93,8 @@ async function checkRecipientVip(dbHelpers, robloxId, { robux = null, fresh = fa
   }
 }
 
-const publicVip = ({ status, requiredDays, daysRemaining, groupUrl }) => ({
-  status, ...(requiredDays !== undefined && { requiredDays }), ...(daysRemaining !== undefined && { daysRemaining }),
-  ...(groupUrl && { groupUrl })
+const publicVip = ({ status, requiredDays, daysRemaining }) => ({
+  status, ...(requiredDays !== undefined && { requiredDays }), ...(daysRemaining !== undefined && { daysRemaining })
 });
 
 module.exports = { checkRecipientVip, publicVip };

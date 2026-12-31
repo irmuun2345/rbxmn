@@ -189,8 +189,6 @@
                    membership clock matures. -->
               <div class="calc-card field-spaced" id="method-group-fields" hidden>
                 <p class="hint" id="group-status-text"></p>
-                <a class="btn btn-ghost btn-sm full field-spaced" id="group-join-link" href="#"
-                   target="_blank" rel="noopener noreferrer" hidden>Группд нэгдэх</a>
               </div>
 
               <!-- Robux Send: friend the bot, then the bot sends. -->
@@ -555,21 +553,6 @@
         <button class="btn btn-ghost" type="button" id="order-detail-cancel" hidden>Захиалга цуцлах</button>
         <button class="btn btn-primary" type="button" id="order-detail-action" hidden></button>
         <button class="btn btn-ghost" type="button" id="order-detail-close">Хаах</button>
-      </div>
-    </div>
-  </dialog>
-
-  <!-- Opened by «Төлөх» when the server says the buyer is not in our Roblox
-       group yet. Payment does not open until they have joined. -->
-  <dialog class="detail-dialog" id="group-join-dialog" aria-labelledby="group-join-title">
-    <div class="detail-body">
-      <h2 class="h3" id="group-join-title">Манай группд нэгдэнэ үү</h2>
-      <p class="hint field-spaced">Төлбөр төлөхийн өмнө манай Roblox группд нэгдэх шаардлагатай. «Группд нэгдэх» дараад Roblox дээр <strong>Join</strong> дарна уу. Нэгдмэгц энэ хуудас өөрөө үргэлжлүүлнэ, дараа нь Roblox-ийн цонхоо хаахад болно.</p>
-      <p class="notice" id="group-join-result" role="status" aria-live="polite" hidden></p>
-      <div class="detail-actions">
-        <a class="btn btn-primary" id="join-dialog-link" href="#" target="_blank" rel="noopener noreferrer">Группд нэгдэх</a>
-        <button class="btn btn-ghost" type="button" id="group-join-continue">Нэгдсэн, үргэлжлүүлэх</button>
-        <button class="btn btn-ghost" type="button" id="group-join-close">Хаах</button>
       </div>
     </div>
   </dialog>

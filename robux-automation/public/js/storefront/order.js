@@ -14,7 +14,6 @@ import { loadProfile, renderLevel } from './profile.js';
 import { statusView, isSending, QUICK_CHECKS, SENDING_TEXT } from './order-status-view.js';
 import { selectTab } from './tabs.js';
 import { setOnlinePayVisible, initOnlinePayButton } from './online-pay.js';
-import { initGroupInvite, isGroupJoinRequired, openGroupJoinDialog } from './group-invite.js';
 import { initContactAdmin, renderContactAdmin } from './contact-admin.js';
 
 // Payment is offered for exactly the statuses the server's
@@ -213,16 +212,9 @@ export function resetOrderPanel() {
 }
 
 export function initOrder() {
-  // «Төлөх» checks group membership on the server first; a buyer who is not
-  // in the group is asked to join before the payment page opens.
   initOnlinePayButton(
     '',
     () => (state.orderId ? `/orders/${state.orderId}/checkout` : null),
-    (error, retry) => {
-      if (!isGroupJoinRequired(error)) return false;
-      openGroupJoinDialog(error.data.groupUrl, retry);
-      return true;
-    },
     async () => {
       const review = state.paymentReview;
       const orderId = state.orderId;
@@ -234,7 +226,6 @@ export function initOrder() {
       return jsonBody('POST', { recipientId: review.recipientId, confirmed: true });
     }
   );
-  initGroupInvite();
   initContactAdmin();
 
   // Leaves the finished order alone in the history and gives the buyer the

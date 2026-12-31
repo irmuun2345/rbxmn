@@ -251,7 +251,7 @@ function renderSupportLinks(url) {
   });
 }
 
-// Шууд: the countdown, or the join link for someone not yet in the group.
+// Шууд: open, or why it is not.
 function renderGroupFields(group) {
   const card = document.querySelector('#method-picker [data-method="group"]');
   card.hidden = !group?.visible;
@@ -262,9 +262,6 @@ function renderGroupFields(group) {
   $('method-picker').dataset.vip = open ? 'open' : 'closed';
   card.classList.toggle('is-locked', !open);
   card.setAttribute('aria-disabled', String(!open));
-  const join = $('group-join-link');
-  join.hidden = group.isMember !== false || !group.groupUrl;
-  if (group.groupUrl) join.href = group.groupUrl;
 
   const view = vipView(group);
   note.textContent = open ? 'Админы оролцоогүй шууд орно'

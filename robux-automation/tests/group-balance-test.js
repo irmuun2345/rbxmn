@@ -81,15 +81,15 @@ let reads = 0;
   assert.deepEqual(await gate(large), {}, 'other methods stay on sale');
   assert.equal(await methodOf(large.id), 'gamepass');
 
-  // --- not in the group: «Энгийн цэнэглэлт» pays first, the others join first ---
+  // --- not in the group: everyone pays first, only a VIP order cannot go ahead ---
   RobloxGroup.isGroupMember = async () => false;
   RobloxGroup.getPayoutEligibility = async () => 'NotInGroup';
-  const outsider = await order('awaiting_payment', 'gamepass', 100);
-  assert.deepEqual(await gate(outsider), {});
-  assert.equal(await methodOf(outsider.id), 'gamepass');
-  for (const method of ['group', 'robux_send', 'manual']) {
-    assert.equal((await gate(await order('awaiting_payment', method, 100))).joinRequired, true, method);
+  for (const method of ['gamepass', 'robux_send', 'manual']) {
+    const outsider = await order('awaiting_payment', method, 100);
+    assert.deepEqual(await gate(outsider), {}, method);
+    assert.equal(await methodOf(outsider.id), method);
   }
+  assert.deepEqual(await gate(await order('awaiting_payment', 'group', 100)), { vipClosed: true });
   RobloxGroup.isGroupMember = async () => true;
   RobloxGroup.getPayoutEligibility = async () => 'Eligible';
 

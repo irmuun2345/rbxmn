@@ -11,7 +11,6 @@
 	import MethodList from './checkout/MethodList.svelte';
 	import GuestOrders from './checkout/GuestOrders.svelte';
 	import OrderView from './checkout/OrderView.svelte';
-	import JoinPrompt from './checkout/JoinPrompt.svelte';
 	import GamePrompt from './checkout/GamePrompt.svelte';
 	import { formatNumber } from '../../public/js/common/format.js';
 
@@ -124,10 +123,7 @@
 					Таны VIP эрхийг шалгаж байна…
 				{:else if vip}
 					<strong>{vip.title}</strong> {vip.text}
-					{#if checkout.vip?.status === 'not_member' && checkout.vip.groupUrl}
-						<button type="button" class="lp-link" onclick={() => checkout.joinGroup()}>Группд нэгдэх</button>
-					{/if}
-					{#if checkout.vip?.status === 'not_member' || checkout.vip?.status === 'unknown'}
+					{#if checkout.vip?.status === 'unknown'}
 						<button type="button" class="lp-link" disabled={checkout.vipState === 'checking'} onclick={() => checkout.loadVip()}>{checkout.vipState === 'checking' ? 'Шалгаж байна…' : 'Дахин шалгах'}</button>
 					{/if}
 				{:else}
@@ -176,5 +172,4 @@
 	</div>
 </div>
 
-<JoinPrompt />
 <GamePrompt {pay} />

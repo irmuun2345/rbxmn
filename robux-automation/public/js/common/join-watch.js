@@ -17,15 +17,18 @@ export function openGroupWindow(url) {
   window.open(url, '_blank', `popup,width=${width},height=${height},left=${left},top=40,noopener,noreferrer`);
 }
 
-/** Calls `onJoined` once, `onStop` if the wait ends without it. Returns a cancel. */
-export function watchForJoin(onJoined, onStop = () => {}) {
+/**
+ * Calls `onJoined` once, `onStop` if the wait ends without it. Returns a cancel.
+ * `path` answers whether the buyer is a member yet.
+ */
+export function watchForJoin(onJoined, onStop = () => {}, path = '/group/membership') {
   let tries = 0;
   let timer = null;
   let cancelled = false;
 
   const check = async () => {
     tries += 1;
-    const joined = await request('/group/membership').then((data) => data.isMember === true, () => false);
+    const joined = await request(path).then((data) => data.isMember === true, () => false);
     if (cancelled) return;
     if (joined) {
       flagTab('✓ Группд нэгдлээ — rbx.mn');
