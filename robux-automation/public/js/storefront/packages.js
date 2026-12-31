@@ -90,8 +90,9 @@ export function updateOrderTotalDisplay() {
   const exact = quoteRobux(state.customRobux, state.levelDiscountPercent);
   $('account-quote').textContent = exact
     ? `${exact.discountPercent}% хямдрал · ${exact.unitPrice} ₮ / Robux`
+    : input.value && state.selectedOrderPackageId ? 'Special багцын үнэ'
     : input.value ? '100-аас доошгүй бүхэл тоо оруулна уу.' : '';
-  if (exact || input.value || !state.selectedOrderPackageId) {
+  if (exact || !state.selectedOrderPackageId) {
     $('order-total').textContent = exact ? formatMnt(exact.total) : '—';
     return;
   }
@@ -102,7 +103,11 @@ export function updateOrderTotalDisplay() {
 
 function setQuantity() {
   state.customRobux = parseAmount($('account-quantity').value);
-  state.selectedOrderPackageId = null;
+  // The same amount never costs more typed than picked from the list.
+  const special = state.packages.filter((pkg) => !pkg.tiered && pkg.robuxAmount === state.customRobux)
+    .sort((a, b) => a.effectivePriceMnt - b.effectivePriceMnt)[0];
+  state.selectedOrderPackageId = special?.id ?? null;
+  if (special) state.customRobux = null;
   if (state.packages.length) refreshPackagePicker();
   else updateOrderTotalDisplay();
 }

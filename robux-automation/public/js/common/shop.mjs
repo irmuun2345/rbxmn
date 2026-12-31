@@ -19,6 +19,31 @@ export function quoteRobux(amount, level = 0) {
     unitPrice:per100 / 100, total, savings:priceMnt-total};
 }
 
+// An admin's package as the top-up form sells it: «Special багц». Null when the
+// ordinary price is as good. `total` is rounded exactly as services/pricing.js.
+export function quoteSpecial({ id, robuxAmount, priceMnt, discountPercent = 0 }, level = 0) {
+  const total = Math.round(priceMnt * (100 - discountPercent) * (100 - level) / 10000);
+  const usual = quoteRobux(robuxAmount, level);
+  if (usual && usual.total <= total) return null;
+  const before = usual?.total ?? total;
+  return {packageId:id, robuxAmount, priceMnt:before, effectivePriceMnt:total, discountPercent,
+    unitPrice:total / robuxAmount, total, savings:before-total};
+}
+
+// The cheapest one for each amount, smallest amount first.
+export function specialsFrom(packages, level = 0) {
+  return packages.map(pkg => quoteSpecial(pkg, level)).filter(Boolean)
+    .sort((a, b) => a.robuxAmount - b.robuxAmount || a.total - b.total)
+    .filter((each, i, all) => each.robuxAmount !== all[i - 1]?.robuxAmount);
+}
+
+// What an amount typed on the form costs: a special for that amount, if any.
+export function quoteTyped(text, specials, level = 0) {
+  const typed = String(text).trim();
+  return specials.find(({robuxAmount:n}) => typed === String(n) || typed === n.toLocaleString('en-US'))
+    ?? quoteRobux(parseAmount(typed), level);
+}
+
 export function parseAmount(text) {
   const value = String(text).trim();
   if (!/^(?:[1-9]\d*|[1-9]\d{0,2}(?:,\d{3})+)$/.test(value)) return null;

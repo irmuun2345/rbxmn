@@ -186,6 +186,54 @@ async function run() {
     assert.equal((await other('/guest/vip', { recipientId: kid, robuxAmount: 300 })).vip.status, 'ready');
     assert.deepEqual((await other('/guest/orders')).gamePasses, []);
 
+    // --- an admin's «Special багц», by username ---
+    {
+      const { specialsFrom, quoteTyped } = await import('../public/js/common/shop.mjs');
+      const add = async (robux, price, off = 0) => (await sql('INSERT INTO packages(robux_amount,price_mnt,discount_percent) VALUES($1,$2,$3) RETURNING id', [robux, price, off]))[0].id;
+      await sql('UPDATE packages SET is_active=FALSE');
+      const id = await add(500, 12000);
+      await add(500, 12500);
+      await add(1000, 27000);
+      const small = await add(50, 1400, 10);
+      const listed = (await browser()('/packages')).packages;
+      const specials = specialsFrom(listed);
+      assert.deepEqual(specials.map((each) => [each.packageId, each.robuxAmount, each.priceMnt, each.total, each.savings]),
+        [[small, 50, 1260, 1260, 0], [id, 500, 13500, 12000, 1500]], 'the cheapest per amount, and none that saves nothing');
+      for (const typed of ['500', ' 500 ']) assert.equal(quoteTyped(typed, specials).total, 12000);
+      assert.equal(quoteTyped('1,000', specials).packageId, undefined);
+      for (const typed of ['5,00', '', '49', null]) assert.equal(quoteTyped(typed, specials), null);
+
+      // What the page works out is what the server charges, discounts included.
+      const GamePassController = require('../src/controllers/gamepass-controller');
+      const [loyal] = await sql("INSERT INTO users(username) VALUES('Loyal') RETURNING id");
+      await sql(`INSERT INTO settings(key,value) VALUES('level_thresholds','[{"level":1,"threshold":0,"discountPercent":3}]') ON CONFLICT(key) DO UPDATE SET value=excluded.value`);
+      const odd = await add(777, 18881, 7);
+      const shop = new GamePassController(dbHelpers, {});
+      const { amountMnt, levelDiscountPercent } = await shop.quotePackage(loyal.id, odd);
+      assert.equal(specialsFrom((await sql('SELECT * FROM packages WHERE id=$1', [odd])).map((p) => ({ id: p.id, robuxAmount: p.robux_amount, priceMnt: p.price_mnt, discountPercent: Number(p.discount_percent) })), levelDiscountPercent)[0].total, amountMnt);
+      await sql("DELETE FROM settings WHERE key='level_thresholds'");
+
+      const buyer = browser();
+      const to = await meet(buyer);
+      const ask = (extra) => buyer('/guest/vip', { recipientId: to, ...extra });
+      assert.deepEqual((({ robux, amountMnt: mnt }) => [robux, mnt])(await ask({ packageId: id })), [500, 12000]);
+      assert.equal((await ask({ robuxAmount: 500 })).amountMnt, 13500);
+      for (const bad of [{ packageId: id, robuxAmount: 500 }, { packageId: 'x' }, {}]) assert.equal((await ask(bad)).status, 400);
+      const special = (extra = {}) => ({ recipientId: to, packageId: id, method: 'group', robux: 500, amountMnt: 12000, ...extra });
+      assert.equal((await buyer('/guest/orders', special({ amountMnt: 1 }))).reason, 'price_changed');
+      const bought = await buyer('/guest/orders', special());
+      assert.deepEqual([bought.amountMnt, bought.deliveredRobux, bought.deliveryMethod], [12000, 500, 'group']);
+      // On its way: asking for the same package again is the same order.
+      await sql("UPDATE game_passes SET status='fulfillment_processing' WHERE id=$1", [bought.orderId]);
+      assert.equal((await buyer('/guest/orders', special())).orderId, bought.orderId);
+      await sql("UPDATE game_passes SET status='cancelled' WHERE id=$1", [bought.orderId]);
+      await sql('UPDATE packages SET is_active=FALSE');
+      const ended = await buyer('/guest/orders', special());
+      assert.equal(ended.status, 400, 'switched off while they were deciding');
+      assert.match(ended.error, /дууссан/);
+      assert.equal((await ask({ packageId: id })).status, 400);
+    }
+
     // --- not eligible: automatic cannot be had by asking for it ---
     roblox = { ...eligible, payout: 'PayoutRestricted', joined: ago(200) };
     const refused = browser();
