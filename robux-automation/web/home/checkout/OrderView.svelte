@@ -139,7 +139,7 @@
 			<strong>✓ Төлбөр амжилттай. Одоо кодоо илгээнэ үү</strong>
 			<button type="button" class="lp-ghost lp-wide" onclick={copy}>{copied ? '✓ Хуулсан' : `ID хуулах · ${order.reference}`}</button>
 			{#if facebook}
-				<a class="lp-cta" href={facebook} target="_blank" rel="noopener noreferrer">Facebook хуудас руу очих</a>
+				<a class="lp-cta" href={facebook} target="_blank" rel="noopener noreferrer">Facebook · Cyraph Studios</a>
 			{/if}
 			<a class="lp-ghost lp-wide" href={supportMailto(order.reference)}>Имэйлээр илгээх · {supportEmail}</a>
 			<p>{fruit ? `Оператор ${order.productName} жимсийг тоглоом дотор хүргэнэ.` : order.method === 'robux_send' ? 'Админ шалгаад 5–15 минутад Robux илгээнэ.' : ADMIN_REPLY + (order.recipient ? '' : ' Админ тоглоом, Game Pass-ийг тань тохируулна. ' + PENDING_WAIT)} Facebook нээгдэхгүй бол кодоо имэйлээр илгээнэ үү, эсвэл бид бүртгүүлсэн утсаар тань холбогдоно.</p>

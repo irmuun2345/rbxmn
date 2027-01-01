@@ -45,7 +45,7 @@
 	<p>{reason ?? 'Тоглоомоо өөрөө бэлдэж чадахгүй бол админ хийж өгнө.'} Та одоо төлчихөөд үлдсэнийг админд даатгаж болно.</p>
 	<ol>
 		<li>Одоо төлбөрөө төлнө.</li>
-		<li>Захиалгын кодоо манай Facebook хуудсанд эсвэл support@rbx.mn хаягаар илгээнэ.</li>
+		<li>Захиалгын кодоо манай Facebook хуудсанд (Cyraph Studios) эсвэл support@rbx.mn хаягаар илгээнэ.</li>
 		<li>Админ тоглоом, Game Pass-ийг тань тохируулна.</li>
 	</ol>
 	<p class="wait"><span aria-hidden="true">⚠️</span> <b>Хариу:</b> {ADMIN_REPLY}<br><b>Robux:</b> {PENDING_WAIT}</p>

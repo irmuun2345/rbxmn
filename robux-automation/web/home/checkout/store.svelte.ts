@@ -252,7 +252,7 @@ class Checkout {
   methods = $derived.by<MethodView[]>(() => {
     if (this.shop === 'fruit') return [{
       id:'fruit', title:'Permanent Fruit', tag:'Blox Fruits', eta:'Оператор хүргэнэ',
-      detail:'Захиалгын кодоо Facebook хуудсанд эсвэл support@rbx.mn хаягаар илгээнэ үү.', available:true, reason:''
+      detail:'Захиалгын кодоо Facebook хуудсанд (Cyraph Studios) эсвэл support@rbx.mn хаягаар илгээнэ үү.', available:true, reason:''
     }];
     const a = this.access;
     const robux = this.selected ? this.selected.robuxAmount + this.bonusFor(this.selected) : 0;

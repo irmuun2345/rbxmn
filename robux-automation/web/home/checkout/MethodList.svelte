@@ -68,7 +68,7 @@
 		{#if phoneError}<p class="lp-note is-error" role="alert">{phoneError}</p>{/if}
 	</form>
 {:else if checkout.fruit}
-	<p class="lp-note">Төлсний дараа захиалгын кодоо манай Facebook хуудсанд эсвэл support@rbx.mn хаягаар илгээнэ үү. Оператор @{checkout.username} аккаунтад {checkout.fruit.title} жимсийг хүргэнэ.</p>
+	<p class="lp-note">Төлсний дараа захиалгын кодоо манай Facebook хуудсанд (Cyraph Studios) эсвэл support@rbx.mn хаягаар илгээнэ үү. Оператор @{checkout.username} аккаунтад {checkout.fruit.title} жимсийг хүргэнэ.</p>
 {:else if checkout.accessState !== 'ready'}
 	<div class="lp-check" aria-live="polite">
 		{#if checkout.accessState === 'error'}
