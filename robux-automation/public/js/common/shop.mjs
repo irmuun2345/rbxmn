@@ -63,7 +63,7 @@ export const fruits = [
 ].map(([name,amount], index) => ({
   id:name.toLowerCase(), name, amount, index, title:'Permanent ' + name
 }));
-export const fruitContact = 'https://www.facebook.com/rbx.mn.shop';
+export const fruitContact = 'https://www.facebook.com/CyraphCreativeStudios';
 // The other way to reach us, for when the Facebook page is down. The order code
 // goes in the subject so the buyer only has to press send.
 export const supportEmail = 'support@rbx.mn';

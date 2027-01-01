@@ -124,7 +124,7 @@ export function statusView(status, method, completedAt, requestedAt) {
   if (method === 'fruit') {
     if (status === 'completed') return {...view, label:'Жимс хүргэгдсэн', note:'Оператор Permanent Fruit жимсийг тоглоом дотор хүргэлээ.'};
     if (['payment_approved','fulfillment_pending','fulfillment_processing'].includes(status))
-      return {...view, label:'Жимсний хүргэлт хүлээгдэж байна', note:'Төлбөр баталгаажлаа. Захиалгын ID-гаа Facebook хуудсанд эсвэл support@rbx.mn хаягаар нэг удаа илгээнэ үү.'};
+      return {...view, label:'Жимсний хүргэлт хүлээгдэж байна', note:'Төлбөр баталгаажлаа. Захиалгын ID-гаа Facebook хуудсанд (Cyraph Studios) эсвэл support@rbx.mn хаягаар нэг удаа илгээнэ үү.'};
   }
   if (method === 'robux_send' && ['refund_requested','refund_processing'].includes(status)) {
     const due = Date.parse(requestedAt) + 86400000;
@@ -135,7 +135,7 @@ export function statusView(status, method, completedAt, requestedAt) {
       (deadline ? ' Хугацаа — ' + deadline + ' (УБ).' : '')};
   }
   if (method === 'manual' && ['payment_approved','fulfillment_pending','fulfillment_processing'].includes(status))
-    return {...view, label:'Админы тохируулгыг хүлээж байна', note:'Төлбөр баталгаажлаа. Захиалгын кодоо манай Facebook хуудсанд эсвэл support@rbx.mn хаягаар илгээнэ үү. ' + ADMIN_REPLY};
+    return {...view, label:'Админы тохируулгыг хүлээж байна', note:'Төлбөр баталгаажлаа. Захиалгын кодоо манай Facebook хуудсанд (Cyraph Studios) эсвэл support@rbx.mn хаягаар илгээнэ үү. ' + ADMIN_REPLY};
   // An admin picks the way that works. Only a game pass is held by Roblox.
   if (method === 'manual' && status === 'completed') {
     const date = usableFrom(completedAt);

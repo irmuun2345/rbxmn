@@ -17,7 +17,7 @@ function response() {
 
 async function run() {
   const {quoteRobux,parseAmount,fruits,fruitContact,maxRobux} = await import('../public/js/common/shop.mjs');
-  assert.equal(fruitContact,'https://www.facebook.com/rbx.mn.shop');
+  assert.equal(fruitContact,'https://www.facebook.com/CyraphCreativeStudios');
   // The Facebook page can be down, so every link to it has our email beside it.
   const fs=require('fs'),publicDir=require('path').join(__dirname,'../public');
   for(const file of fs.readdirSync(publicDir).filter(name=>name.endsWith('.html')))

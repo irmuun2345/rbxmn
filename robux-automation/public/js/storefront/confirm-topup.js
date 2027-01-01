@@ -5,7 +5,7 @@ import { ADMIN_REPLY } from './order-status-view.js';
 // An admin working on somebody's game does it with a game pass, so Roblox holds
 // the Robux. Two separate waits: the reply first, then this.
 export const PENDING_WAIT = 'Game Pass зарагдсанаас хойш Robux ойролцоогоор 5 хоног Pending төлөвт байж, дараа нь ашиглах боломжтой болно.';
-const SEND_CODE = 'Төлсний дараа захиалгын кодоо манай Facebook хуудсанд эсвэл support@rbx.mn хаягаар илгээнэ үү. ';
+const SEND_CODE = 'Төлсний дараа захиалгын кодоо манай Facebook хуудсанд (Cyraph Studios) эсвэл support@rbx.mn хаягаар илгээнэ үү. ';
 // The review already says everything about these; a second window would repeat it.
 const ONE_WINDOW = ['manual', 'fruit', 'robux_send'];
 
